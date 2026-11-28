@@ -6,9 +6,26 @@
 #include "playertags.h"
 #include "util/CUtil.h"
 #include "game/World.h"
+#include "gui/samp_widgets/vehhud.h"
 
 extern CGame* pGame;
 extern CNetGame* pNetGame;
+
+// Posicao da tag / balao de quem esta DENTRO de um carro. A posicao do osso da cabeca so e atualizada quando o ped e desenhado; em carros novos o ped
+// dentro do carro fica sem ser desenhado (some) e o osso fica parado onde estava => tag e balao ficavam na posicao antiga. Usa o proprio carro.
+static inline bool RemoteInCarAnchor(CRemotePlayer* rp, CVector* out)
+{
+	if (!rp) return false;
+	const int st = rp->GetState();
+	if (st != PLAYER_STATE_DRIVER && st != PLAYER_STATE_PASSENGER) return false;
+	CVehicle* v = rp->m_pCurrentVehicle;
+	if (!v || !v->m_pVehicle || !v->VerifyInstance()) return false;
+	const CMatrix m = v->m_pVehicle->GetMatrix();
+	const float seat = (float)(rp->GetSeatID() & 7);
+	out->x = m.m_pos.x; out->y = m.m_pos.y; out->z = m.m_pos.z + 0.75f + 0.28f * seat;
+	return true;
+}
+
 
 CPlayerTags::CPlayerTags()
 {
@@ -41,7 +58,7 @@ void CPlayerTags::Render(ImGuiRenderer* renderer)
 			{
 				CRemotePlayer* pRemotePlayer = pPlayerPool->GetAt(playerId);
 
-				if (pRemotePlayer && pRemotePlayer->IsActive() && pRemotePlayer->m_bShowNameTag && !pRemotePlayer->IsNPC())
+				if (pRemotePlayer && pRemotePlayer->IsActive() && pRemotePlayer->m_bShowNameTag && !pRemotePlayer->IsNPC() && !VehHud::IsHidden((int)playerId))
 				{
 					CPlayerPed* pPlayerPed = pRemotePlayer->GetPlayerPed();
 
@@ -63,6 +80,7 @@ void CPlayerTags::Render(ImGuiRenderer* renderer)
 							vecPos.y = 0.0f;
 							vecPos.z = 0.0f;
 							pPlayerPed->GetBonePosition(8, &vecPos);
+							RemoteInCarAnchor(pRemotePlayer, &vecPos);
 						//}
 
 						CAMERA_AIM* pCam = GameGetInternalAim();

@@ -2,6 +2,8 @@
 #include "../main.h"
 #include "../game/game.h"
 #include "netgame.h"
+#include "../gui/gui.h"
+#include "../gui/samp_widgets/vehhud.h"
 #include "remoteplayer.h"
 #include "../gui/gui.h"
 #include "../vendor/encoding/encoding.h"
@@ -125,6 +127,30 @@ void CRemotePlayer::Process()
 
 	if (IsActive())
 	{
+		// ---- VIGIA DE ASSENTO: quem esta de motorista/passageiro tem de estar DENTRO do carro e visivel. Carros novos: antes o ped ficava
+		// fora/invisivel (sumia, tag e balao na posicao antiga). Tenta de novo a cada 600 ms e deixa o estado no log ([PASSAGEIRO]).
+		if ((GetState() == PLAYER_STATE_DRIVER || GetState() == PLAYER_STATE_PASSENGER) && m_pPlayerPed && m_pPlayerPed->m_pPed &&
+			m_pCurrentVehicle && m_pCurrentVehicle->m_pVehicle && m_pCurrentVehicle->VerifyInstance())
+		{
+			static uint32_t s_seatTick[1004] = {}; static int s_seatLog = 0;
+			const uint32_t now = GetTickCount();
+			if (m_PlayerID < 1004 && now - s_seatTick[m_PlayerID] >= 600)
+			{
+				s_seatTick[m_PlayerID] = now;
+				const bool inCar = m_pPlayerPed->m_pPed->IsInVehicle();
+				if (!inCar)
+				{
+					CVehicleGTA* gv = m_pCurrentVehicle->m_pVehicle;
+					if (s_seatLog++ < 40)
+						FLog("[PASSAGEIRO] jogador %d fora do carro: estado=%d assento=%d modelo=%d MaxPassengers=%d subtipo=%d vida=%.0f", (int)m_PlayerID, (int)GetState(), (int)m_byteSeatID,
+						     (int)gv->m_nModelIndex, (int)gv->m_nMaxPassengers, (int)m_pCurrentVehicle->GetVehicleSubtype(), (double)gv->fHealth);
+					PutInCurrentVehicle();
+				}
+				if (m_pPlayerPed->m_pPed->IsInVehicle() && !m_pPlayerPed->m_pPed->m_bIsVisible && !VehHud::IsHidden((int)m_PlayerID))
+					m_pPlayerPed->m_pPed->m_bIsVisible = true;     // ped dentro do carro nunca deve ficar invisivel (so quem esta em porta-malas)
+			}
+		}
+
 		// ---- ONFOOT NETWORK PROCESSING ----
 		if (GetState() == PLAYER_STATE_ONFOOT &&
 			m_byteUpdateFromNetwork == UPDATE_TYPE_ONFOOT &&
@@ -778,6 +804,11 @@ void CRemotePlayer::StorePassengerFullSyncData(PASSENGER_SYNC_DATA* psSync)
     }
 
     if(!m_pPlayerPed->m_pPed->IsInVehicle()){
+        if (m_pCurrentVehicle->m_pVehicle && m_byteSeatID <= 7 && m_pCurrentVehicle->m_pVehicle->m_nMaxPassengers < m_byteSeatID)
+        {
+            FLog("[PASSAGEIRO] modelo %d: banco %d > MaxPassengers %d -> liberando", (int)m_pCurrentVehicle->m_pVehicle->m_nModelIndex, (int)m_byteSeatID, (int)m_pCurrentVehicle->m_pVehicle->m_nMaxPassengers);
+            m_pCurrentVehicle->m_pVehicle->m_nMaxPassengers = m_byteSeatID;
+        }
         m_byteSeatID--;
         ScriptCommand(&put_actor_in_car2, m_pPlayerPed->m_dwGTAId, m_pCurrentVehicle->m_dwGTAId, m_byteSeatID);
 //		m_byteSeatID = CCarEnterExit::ComputeTargetDoorToEnterAsPassenger(m_pCurrentVehicle->m_pVehicle, m_byteSeatID);
@@ -1024,7 +1055,7 @@ void CRemotePlayer::UpdateVehicleRotation()
 // 0.3.7
 void CRemotePlayer::PutInCurrentVehicle()
 {
-	FLog("PutInCurrentVehicle");
+	{ static int s_pic = 0; if (s_pic++ < 20) FLog("PutInCurrentVehicle"); }
 
 	CVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
 

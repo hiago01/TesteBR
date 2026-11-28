@@ -46,6 +46,7 @@ namespace OrgPanel
 		// ================= estado publico simples =================
 		bool isOpen() const { return m_open; }
 		void setLogo(uint64_t tex) { m_logo = tex; }
+		void setCofre(uint64_t tex, float u1 = 1.0f, float v1 = 1.0f) { m_cofre = tex; m_cofreUv = { u1, v1 }; }
 		void setBrasao(uint64_t tex) { m_brasao = tex; }       // brasao da organizacao (0 = sem); criado pelo hospedeiro a partir de orgTag()
 		const std::string& orgTag() const { return m_home.tag; }          // textura do logo do servidor (0 = sem logo); criada pelo hospedeiro
 		std::vector<Cmd>& cmds() { return m_cmds; }
@@ -127,6 +128,7 @@ namespace OrgPanel
 		// ---------- dados ----------
 		struct Load { bool loaded = false, loading = false, failed = false; };
 		uint64_t m_logo = 0;
+		uint64_t m_cofre = 0; Vec2 m_cofreUv = { 1.0f, 1.0f };
 		uint64_t m_brasao = 0;
 		bool m_open = false; std::string m_token; int64_t m_t0 = 0, m_now = 0; float m_dt = 16;
 		Home m_home; std::vector<Member> m_members; std::vector<FarmRow> m_farm; std::vector<FarmHist> m_hist; std::vector<Tx> m_tx; std::vector<Rank> m_ranks;
@@ -1016,14 +1018,22 @@ namespace OrgPanel
 			// faixa "COFRE" (a arte do original nao existe: gradiente + formas)
 			{
 				const Rect b = R(46, 235, 682, 201);
-				cv.fillGradientV(b, Color(60, 98, 150, 235), Color(24, 44, 86, 235));
-				cv.pushClip(b);
-				for (int i = 0; i < 9; ++i) cv.fillRect(R(60 + i * 78.0f, 255 + (i % 3) * 14.0f, 46, 20), Color(150, 190, 235, 24), S(4));
-				cv.fillCircle({ b.x + b.w * 0.18f, b.y + b.h * 0.8f }, S(70), Color(255, 255, 255, 10));
-				cv.fillCircle({ b.x + b.w * 0.82f, b.y + b.h * 0.2f }, S(60), Color(255, 255, 255, 10));
-				cv.popClip();
+				if (m_cofre)       // foto do cofre com dinheiro (recortada na moldura, cantos arredondados) + veu escuro para o texto ler
+				{
+					cv.image(b, m_cofre, Vec2{ 0, 0 }, m_cofreUv);      // o veu escuro ja esta na propria imagem
+				}
+				else
+				{
+					cv.fillGradientV(b, Color(60, 98, 150, 235), Color(24, 44, 86, 235));
+					cv.pushClip(b);
+					for (int i = 0; i < 9; ++i) cv.fillRect(R(60 + i * 78.0f, 255 + (i % 3) * 14.0f, 46, 20), Color(150, 190, 235, 24), S(4));
+					cv.fillCircle({ b.x + b.w * 0.18f, b.y + b.h * 0.8f }, S(70), Color(255, 255, 255, 10));
+					cv.fillCircle({ b.x + b.w * 0.82f, b.y + b.h * 0.2f }, S(60), Color(255, 255, 255, 10));
+					cv.popClip();
+				}
 				cv.strokeRect(b, Color(220, 235, 255, 90), S(14), std::max(1.0f, S(1.2f)));
 				std::string t; for (char c : std::string("COFRE")) { t += c; t += ' '; t += ' '; }
+				T(cv, 46, 258, 682, 160, t, 56, Color(0, 0, 0, 140), Align::Center, FontDisplayBold);      // sombra
 				T(cv, 46, 255, 682, 160, t, 56, Pal::Text, Align::Center, FontDisplayBold);
 			}
 			cv.fillRect(R(46, 445, 682, 206), Pal::Inner, S(18)); cv.strokeRect(R(46, 445, 682, 206), Color(220, 235, 255, 80), S(18), std::max(1.0f, S(1.1f)));

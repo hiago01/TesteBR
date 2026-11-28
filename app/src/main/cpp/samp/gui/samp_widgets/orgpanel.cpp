@@ -9,6 +9,7 @@
 #include "../../game/RW/RenderWare.h"
 #include "../../vendor/stb/stb_image.h"   // implementacao em game/sprite2d.cpp
 #include "../orgpanel/OrgLogo.h"
+#include "../orgpanel/OrgCofre.h"
 #include "../../game/BrasaoTexDb.h"
 #include "../maximoos/InputManager.h"
 #include "../maximoos/GestureTracker.h"
@@ -116,11 +117,22 @@ namespace
 
 	// ---- logo do servidor (PNG embutido, mesmo caminho do atlas da HUD: stb_image -> RwImage -> RwRaster) ----
 	RwRaster* s_logo = nullptr; bool s_logoFailed = false;
-	RwRaster* CreateLogoRaster()
+	RwRaster* CreateRasterFromMem(const unsigned char* data, int len, const char* tag, float cornerPx = 0.0f, float* uvOut = nullptr)
 	{
 		int w = 0, h = 0, ch = 0;
-		unsigned char* px = stbi_load_from_memory(OrgLogo::kPng, (int)OrgLogo::kPngSize, &w, &h, &ch, 4);
-		if (!px) { FLog("[GRUPO] logo: stbi falhou: %s", stbi_failure_reason()); return nullptr; }
+		unsigned char* px = stbi_load_from_memory(data, len, &w, &h, &ch, 4);
+		if (!px) { FLog("[GRUPO] %s: stbi falhou: %s", tag, stbi_failure_reason()); return nullptr; }
+		if (cornerPx > 0.5f)      // cantos arredondados: alfa 0 fora do arco (borda suavizada em ~1 px)
+		{
+			const float R = cornerPx;
+			for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+			{
+				const float cx = x + 0.5f < R ? R : (x + 0.5f > w - R ? w - R : x + 0.5f), cy = y + 0.5f < R ? R : (y + 0.5f > h - R ? h - R : y + 0.5f);
+				const float d = std::sqrt((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy));
+				const float a = std::min(1.0f, std::max(0.0f, R - d + 0.5f));
+				px[((size_t)y * w + x) * 4 + 3] = (unsigned char)std::lround(a * 255.0f);
+			}
+		}
 		if (!RwImageCreate || !RwImageAllocatePixels || !RwImageFindRasterFormat || !RwRasterCreate || !RwRasterSetFromImage) { stbi_image_free(px); return nullptr; }
 		RwImage* image = RwImageCreate(w, h, 32);
 		if (!image || !RwImageAllocatePixels(image)) { if (image) RwImageDestroy(image); stbi_image_free(px); return nullptr; }
@@ -135,13 +147,20 @@ namespace
 		if (!raster) { RwImageDestroy(image); return nullptr; }
 		if (!RwRasterSetFromImage(raster, image)) { if (RwRasterDestroy) RwRasterDestroy(raster); RwImageDestroy(image); return nullptr; }
 		RwImageDestroy(image);
-		FLog("[GRUPO] logo %dx%d criado (raster %dx%d)", w, h, rw, rh);
+		FLog("[GRUPO] %s %dx%d criado (raster %dx%d)", tag, w, h, rw, rh);
+		if (uvOut) { uvOut[0] = rw > 0 ? (float)w / (float)rw : 1.0f; uvOut[1] = rh > 0 ? (float)h / (float)rh : 1.0f; }   // raster pode ser arredondado para potencia de 2: so a parte da imagem
 		return raster;
 	}
 	uint64_t LogoTex()
 	{
-		if (!s_logo && !s_logoFailed) { s_logo = CreateLogoRaster(); if (!s_logo) s_logoFailed = true; }
+		if (!s_logo && !s_logoFailed) { s_logo = CreateRasterFromMem(OrgLogo::kPng, (int)OrgLogo::kPngSize, "logo"); if (!s_logo) s_logoFailed = true; }
 		return (uint64_t)(uintptr_t)s_logo;
+	}
+	RwRaster* s_cofre = nullptr; bool s_cofreFailed = false; float s_cofreUv[2] = { 1.0f, 1.0f };
+	uint64_t CofreTex()
+	{
+		if (!s_cofre && !s_cofreFailed) { s_cofre = CreateRasterFromMem(OrgCofre::kJpg, (int)OrgCofre::kSize, "cofre", 21.0f, s_cofreUv); if (!s_cofre) s_cofreFailed = true; }
+		return (uint64_t)(uintptr_t)s_cofre;
 	}
 
 	// ---- estado (rede escreve em g_pend*; o desenho consome) ----
@@ -174,7 +193,9 @@ namespace
 	{
 		if (!pNetGame || pNetGame->GetGameState() != GAMESTATE_CONNECTED || !pNetGame->GetRakClient()) return;
 		RakNet::BitStream bs;
-		bs.Write((uint8_t)op);
+		// ops 40..45 do /grupo colidiam com as MISSOES (emprego.pwn consome 40..45 antes do org.pwn: deposito, saque, membros... nunca chegavam).
+		// No fio o /grupo usa 80..85 (org.pwn: GRP_OP_*).
+		bs.Write((uint8_t)(op + 40));
 		if (op == 40) { bs.Write((uint8_t)a); bs.Write((uint32_t)b); bs.Write((uint16_t)c); }   // acao | conta alvo | id do jogador (convite)
 		else if (op == 41 || op == 42 || op == 43) bs.Write((uint32_t)a);                      // valor / quantidade
 		pNetGame->GetRakClient()->RPC(&RPC_JobsRequest, &bs, HIGH_PRIORITY, RELIABLE_ORDERED, 0, false, UNASSIGNED_NETWORK_ID, nullptr);
@@ -300,7 +321,8 @@ void OrgPanelWidget::draw(ImGuiRenderer* r)
 		RwTexture* bt = p.orgTag().empty() ? nullptr : BrasaoTexDb::Texture("org_" + p.orgTag());
 		p.setBrasao(bt && bt->raster ? (uint64_t)(uintptr_t)bt->raster : 0);
 	}
-	p.setLogo(LogoTex());                       // so cria na primeira vez que o painel desenha (thread de desenho/GL)
+	p.setLogo(LogoTex());
+	p.setCofre(CofreTex(), s_cofreUv[0], s_cofreUv[1]);                       // so cria na primeira vez que o painel desenha (thread de desenho/GL)
 	{
 		ImGuiCanvas cv(r);
 		p.frame(cv, sc.x, sc.y, touches, now, dt);

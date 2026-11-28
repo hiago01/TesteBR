@@ -47,6 +47,7 @@ namespace
 	std::atomic<int>   g_mkIn{0};             // 1 = o jogador esta dentro do circulo
 	std::atomic<float> g_mkX{0.f}, g_mkY{0.f}, g_mkZ{0.f};
 	std::atomic<int>  g_enterVeh{0};         // veiculo com porta-malas aberto ao alcance (0 = nenhum)
+	std::atomic<uint64_t> g_hid[16];          // jogadores escondidos em porta-malas (bit por id, ate 1024)
 	std::atomic<int>  g_inside{0};           // 0 fora | 1 dentro do porta-malas (aberto) | 2 dentro (fechado: tela escura)
 	std::atomic<int64_t> g_km10{-1};         // hodometro do carro em decimos de km (garagem); -1 = servidor nao mandou
 	std::atomic<int64_t> g_stateAt{0};       // 0 = o servidor nunca mandou o estado do veiculo (botoes escondidos)
@@ -397,6 +398,14 @@ namespace VehHud
 			if (!bs.Read(id)) return;
 			Hud::g.accountId.store((int)(id > 99999999u ? 0u : id));
 		}
+		else if (op == 5)
+		{
+			uint16_t n = 0;
+			if (!bs.Read(n) || n > 128) return;
+			uint64_t m[16] = {};
+			for (uint16_t i = 0; i < n; i++) { uint16_t id = 0; if (!bs.Read(id)) return; if (id < 1024) m[id >> 6] |= (1ull << (id & 63)); }
+			for (int i = 0; i < 16; i++) g_hid[i].store(m[i]);
+		}
 		else if (op == 4)
 		{
 			uint8_t st = 0;
@@ -424,7 +433,9 @@ namespace VehHud
 		g_enterVeh.store(0);
 		g_mkOn.store(0);
 		g_inside.store(0);
+		for (int i = 0; i < 16; i++) g_hid[i].store(0);
 	}
+	bool IsHidden(int id) { return id >= 0 && id < 1024 && ((g_hid[id >> 6].load() >> (id & 63)) & 1ull); }
 }
 
 VehHudWidget::VehHudWidget()
@@ -478,6 +489,29 @@ void VehHudWidget::draw(ImGuiRenderer* r)
 		}
 	}
 
+	// ---- jogadores escondidos em porta-malas (op 5): o corpo deles nao e desenhado (ficava em pe ao lado do carro) ----
+	{
+		static uint64_t s_prev[16] = {};
+		if (pNetGame && pNetGame->GetPlayerPool())
+		{
+			for (int w = 0; w < 16; w++)
+			{
+				const uint64_t cur = g_hid[w].load(), diff = cur | s_prev[w];
+				if (!diff) continue;
+				for (int b = 0; b < 64; b++)
+				{
+					if (!((diff >> b) & 1ull)) continue;
+					const int id = w * 64 + b;
+					if (id >= MAX_PLAYERS || !pNetGame->GetPlayerPool()->GetSlotState((PLAYERID)id)) continue;
+					CRemotePlayer* rp = pNetGame->GetPlayerPool()->GetAt((PLAYERID)id);
+					CPlayerPed* pp = rp ? rp->GetPlayerPed() : nullptr;
+					if (pp && pp->m_pPed) pp->m_pPed->m_bIsVisible = !((cur >> b) & 1ull);   // escondido = invisivel | saiu = volta
+				}
+				s_prev[w] = cur;
+			}
+		}
+	}
+
 	// ---- porta-malas: dentro dele = tela escura se fechado + botao Sair; fora, com um aberto ao alcance = botao Entrar ----
 	m_xOn = false;
 	{
@@ -501,7 +535,7 @@ void VehHudWidget::draw(ImGuiRenderer* r)
 				const ImVec2 ts = r->calculateTextSize(t, 13.0f * kk);
 				r->drawText(ImVec2((scr.x - ts.x) * 0.5f, scr.y * 0.5f - ts.y * 0.5f), ImColor(150, 150, 158, 255), t, false, 13.0f * kk);
 			}
-			if (ins == 1) { m_xOn = true; m_xCmd = 1; m_xVeh = 0; }   // "Sair do porta-malas" SO com o porta-malas ABERTO (fechado: tela escura, sem botao)
+			m_xOn = true; m_xVeh = 0; m_xCmd = ins == 1 ? 1 : 2;      // "Sair do porta-malas" sempre: aberto = /malasair | fechado = /sairmalas (saida de emergencia; antes a tela escura ficava sem botao)
 		}
 		else if (g_enterVeh.load() > 0 && Hud::g.visible.load() && !UiBlocked() && !LocalVeh().ok)
 		{
@@ -509,7 +543,7 @@ void VehHudWidget::draw(ImGuiRenderer* r)
 		}
 		if (m_xOn)
 		{
-			const char* lab = m_xCmd == 1 ? "Sair do porta-malas" : "Entrar no porta-malas";
+			const char* lab = m_xCmd == 1 ? "Sair do porta-malas" : m_xCmd == 2 ? "Sair (emergência)" : "Entrar no porta-malas";
 			const float fs = 12.0f * kk, w = 190.0f * kk, h = 38.0f * kk;
 			const float x0 = (scr.x - w) * 0.5f, y0 = scr.y - 150.0f * kk;
 			m_xb = ImVec4(x0, y0, x0 + w, y0 + h);
@@ -650,7 +684,8 @@ void VehHudWidget::touchEvent(const ImVec2& pos, TouchType type)
 {
 	if (m_xOn)       // botao de tela do porta-malas (tem prioridade)
 	{
-		const bool in = pos.x >= m_xb.x && pos.x <= m_xb.z && pos.y >= m_xb.y && pos.y <= m_xb.w;
+		const float pad = (m_xb.w - m_xb.y) * 0.4f;      // area de toque maior que o desenho
+		const bool in = pos.x >= m_xb.x - pad && pos.x <= m_xb.z + pad && pos.y >= m_xb.y - pad && pos.y <= m_xb.w + pad;
 		if (type == TouchType::push && in) { m_down = 10; return; }
 		if (type == TouchType::pop && m_down == 10)
 		{
@@ -660,6 +695,7 @@ void VehHudWidget::touchEvent(const ImVec2& pos, TouchType type)
 			{
 				m_lastTap = now;
 				if (m_xCmd == 1) pNetGame->SendChatCommand("/malasair");
+				else if (m_xCmd == 2) pNetGame->SendChatCommand("/sairmalas");
 				else { char b[32]; snprintf(b, sizeof b, "/entrarmalas %d", m_xVeh); pNetGame->SendChatCommand(b); }
 			}
 			return;

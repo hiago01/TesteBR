@@ -11,6 +11,7 @@
 //    op 2  veiculo   : u8 combustivel (0..100) | u8 flags (bit0 motor ligado, bit1 trancado, bit2 farol, bit3 pisca alerta) | [opcional, no fim] u32 hodometro em decimos de km
 //    op 3  entrar    : u8 ativo | u16 veiculo   (ha um porta-malas ABERTO ao alcance: botao "Entrar no porta-malas")
 //    op 4  dentro    : u8 estado (0 fora | 1 dentro com o porta-malas aberto | 2 dentro com ele fechado = tela escura)
+//    op 5  escondidos: u16 n | n x u16 idDoJogador   (quem esta dentro de um porta-malas: o cliente nao desenha o corpo nem a tag dele)
 //    string = u8 tamanho + bytes
 //
 //  O botao de entrar manda "/entrarmalas <veiculo>"; o de sair, "/malasair" (so se o porta-malas estiver aberto).
@@ -21,6 +22,7 @@ namespace VehHud
 {
 	void OnServerPacket(const unsigned char* data, int bytes);
 	void Reset();   // desconexao: limpa avisos e estado do veiculo
+	bool IsHidden(int playerId);   // jogador escondido dentro de um porta-malas (op 5): corpo e tag nao aparecem para os outros
 }
 
 class VehHudWidget : public Widget

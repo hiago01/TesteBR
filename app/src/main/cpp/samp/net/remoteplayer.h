@@ -35,6 +35,7 @@ public:
 	}
 
 	uint8_t GetState() { return m_byteState; }
+	uint8_t GetSeatID() { return m_byteSeatID; }
 	void SetState(uint8_t byteState) {
 		if (byteState != m_byteState) {
 			StateChange(byteState, m_byteState);
