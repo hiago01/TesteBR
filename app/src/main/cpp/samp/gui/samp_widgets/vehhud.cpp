@@ -398,7 +398,7 @@ namespace VehHud
 			if (!bs.Read(id)) return;
 			Hud::g.accountId.store((int)(id > 99999999u ? 0u : id));
 		}
-		else if (op == 5)
+		else if (op == 7)      // escondidos (era 5: colidia com o marcador do porta-malas)
 		{
 			uint16_t n = 0;
 			if (!bs.Read(n) || n > 128) return;

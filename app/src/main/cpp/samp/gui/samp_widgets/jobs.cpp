@@ -356,7 +356,7 @@ void JobsUI::OnServerPacket(const unsigned char* data, int bytes)
 		return;
 	}
 	if (op == 51) { uint8_t why = 0; bs.Read(why); DeathScreen::Hide(why); return; }               // fim da espera (hospital / reanimado / liberado)
-	if (op == 26)      // tabela skin->estilo de andar/correr para TODOS os jogadores (maximo_corrida.inc)
+	if (op == 31)      // (era 26: colidia com o aviso de area da loja, que ficava sem efeito) tabela skin->estilo de andar/correr para TODOS os jogadores (maximo_corrida.inc)
 	{
 		uint16_t n = 0; static uint16_t sk[512]; static uint8_t es[512];
 		if (!bs.Read(n)) return;
