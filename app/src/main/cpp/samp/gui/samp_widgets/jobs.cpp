@@ -432,7 +432,7 @@ void JobsUI::OnServerPacket(const unsigned char* data, int bytes)
 	if (op == 29) { Waypoint3D::OnHq(bs); return; }     // sedes de todos os grupos (categoria "Grupos" do mapa aberto)
 	if (op == 28) { Waypoint3D::OnSede(bs); return; }   // marcacao temporaria "SEDE (grupo)" (/grupo > Marcar no GPS)
 	if (op == 27) { Waypoint3D::OnPacket(bs); return; } // marcacoes 3D de GPS do jogador (/marcar)
-	if (op == 26) { uint8_t a = 0; if (bs.Read(a)) Hud::g.shop.store(a != 0); return; }   // u8: 1 = jogador dentro da area de uma loja (mostra o carrinho da HUD), 0 = saiu
+	if (op == 26) { uint8_t a = 0; if (bs.Read(a)) { if (Hud::g.shop.exchange(a != 0) != (a != 0)) FLog("[LOJA-AREA] op 26: dentro=%d", (int)a); } return; }   // u8: 1 = jogador dentro da area de uma loja (mostra o carrinho da HUD), 0 = saiu
 	if (op == 24) { if (g_perfil.load()) JobsUI::Close(false); return; }
 	if (op == 19) { if (g_shop.load()) JobsUI::Close(false); return; }                    // o servidor fecha a loja (compra aceita, ou o cliente da loja tinha a tela antiga)
 	if (op == 20) { if (!ShopPanel::OnToast(bs)) FLog("[JOBS3D] aviso (op 20) invalido (%d bytes)", bytes); return; }   // aviso "Informacao" (compra feita / erro)

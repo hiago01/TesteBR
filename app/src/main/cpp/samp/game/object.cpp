@@ -32,6 +32,31 @@ CObject::CObject(int iModel, CVector vecPos, CVector vecRot, float fDrawDistance
 	m_vecAttachedRot.z = 0.0f;
 	m_bSyncRotation = true;
 
+	// PROTECAO CONTRA CRASH: modelo sem colisao registrada (.col nao carregou) derruba o jogo dentro de create_object
+	// (CEntity::GetDistanceFromCentreOfMassToBaseOfModel le m_pColModel->boundBox com m_pColModel == nullptr -> SIGSEGV 0x8).
+	// Emprestamos a colisao de um modelo comum (sem posse) e seguimos; se nao houver nenhum, o objeto simplesmente nao e criado.
+	{
+		CBaseModelInfo* mi = CModelInfo::GetModelInfo(iModel);
+		if (mi && !mi->m_pColModel)
+		{
+			static const int kFallback[] = { 1220, 1212, 1271, 2969, 1559, 18631 };
+			CBaseModelInfo* fb = nullptr;
+			for (int f : kFallback) { CBaseModelInfo* x = CModelInfo::GetModelInfo(f); if (x && x != mi && x->m_pColModel) { fb = x; break; } }
+			static int s_warn = 0;
+			if (fb)
+			{
+				mi->m_pColModel = fb->m_pColModel;
+				mi->bOwnsCollisionModel = false;
+				if (s_warn++ < 20) FLog("[OBJETO] modelo %d sem colisao: emprestei a de outro modelo (protecao contra crash; confira extra_cols.txt)", iModel);
+			}
+			else
+			{
+				if (s_warn++ < 20) FLog("[OBJETO] modelo %d sem colisao e sem alternativa: objeto NAO criado (protecao contra crash)", iModel);
+				return;
+			}
+		}
+	}
+
 	ScriptCommand(&create_object, iModel, vecPos.x, vecPos.y, vecPos.z, &m_dwGTAId);
     if(!m_dwGTAId) return;
 
