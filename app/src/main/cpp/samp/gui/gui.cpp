@@ -290,6 +290,7 @@ void UI::drawList()
 		// jogador congelado (cutscene): nenhuma HUD; so dialogos/teclado continuam (senao o jogador ficaria preso)
 		if ((JobsUI::IsOpen() || CharCreate::Active()) && m_jobs) m_jobs->draw(renderer());      // agencia aberta pelo servidor: desenha mesmo com o jogador congelado
 		if (OrgPanelWidget::IsOpen() && m_orgpanel) m_orgpanel->draw(renderer());
+		if (VehHud::InTrunk() && m_vehHud) m_vehHud->draw(renderer());      // dentro do porta-malas o servidor congela o jogador: o botao "Sair" e os avisos continuam
 		if (m_dialog && m_dialog->visible()) m_dialog->draw(renderer());
 		if (m_keyboard && m_keyboard->visible()) m_keyboard->draw(renderer());
 		return;

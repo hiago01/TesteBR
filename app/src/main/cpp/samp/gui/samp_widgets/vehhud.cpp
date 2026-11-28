@@ -435,6 +435,7 @@ namespace VehHud
 		g_inside.store(0);
 		for (int i = 0; i < 16; i++) g_hid[i].store(0);
 	}
+	bool InTrunk() { return g_inside.load() > 0; }
 	bool IsHidden(int id) { return id >= 0 && id < 1024 && ((g_hid[id >> 6].load() >> (id & 63)) & 1ull); }
 }
 

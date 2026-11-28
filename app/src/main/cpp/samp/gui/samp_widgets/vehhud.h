@@ -22,6 +22,7 @@ namespace VehHud
 {
 	void OnServerPacket(const unsigned char* data, int bytes);
 	void Reset();   // desconexao: limpa avisos e estado do veiculo
+	bool InTrunk();                // o jogador local esta dentro de um porta-malas (botao Sair precisa aparecer mesmo com a HUD escondida)
 	bool IsHidden(int playerId);   // jogador escondido dentro de um porta-malas (op 5): corpo e tag nao aparecem para os outros
 }
 
