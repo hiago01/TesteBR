@@ -81,6 +81,7 @@ namespace
 	struct TouchEv { int type; int num; float x; float y; bool cancel; };
 	std::atomic<bool> g_fireLock{false};   // servidor: arma na mao sem municao -> botao de tiro travado
 	std::atomic<bool> g_open{false};
+	std::atomic<bool> g_rpView{false};     // aba Roupas (cofre de roupas): a grade da esquerda mostra a lista de roupas enviada pelo servidor ("/invx view 1")
 	std::atomic<int>  g_tab{0};            // painel direito: 0 Chao | 1 Porta-malas (so existe com trunkReg > 0)
 	std::atomic<int>  g_screen{1};         // tela: 0 PRINCIPAL (mochila + abas) | 1 LOCAIS (mochila + chao; futuramente porta-malas/bau). Vem do servidor (RPC 203 op 2, 2o byte)
 	std::atomic<bool> g_flush{false};
@@ -301,6 +302,7 @@ void InventoryUI::Open()
 		g_events.clear();
 	}
 	for (auto& c : g_claimed) c.store(false);
+	g_rpView.store(false);
 	g_flush.store(true);
 	g_open.store(true);
 }
@@ -308,6 +310,7 @@ void InventoryUI::Open()
 void InventoryUI::Close(bool notifyServer)
 {
 	if (!g_open.exchange(false)) return;
+	g_rpView.store(false);
 	{ std::lock_guard<std::mutex> l(g_dm); g_state.trunkReg = 0; g_state.trunk.clear(); }   // a aba Porta-malas so vale enquanto o servidor a mantem aberta
 	g_tab.store(0);
 	{
@@ -871,13 +874,17 @@ void InventoryUI::draw(ImGuiRenderer* r)
 			case B_CONFIRM: Send("/invx tconfirm"); break;
 			case B_CANCEL:  Send("/invx tcancel"); break;
 			case B_REFRESH: Send("/invx sync"); break;
-			case B_TABADESIVOS: g_stkOpen = true; g_avPanel = false; break;   // Adesivos: molduras do avatar e fundos da linha (seletor padronizado)
-			case B_TABCRAFT: case B_TABROUPAS:   // ainda nao existem: so avisa (nao mexe na selecao)
+			case B_TABADESIVOS: g_stkOpen = true; g_avPanel = false; if (g_rpView.exchange(false)) { g_sel = Sel(); Send("/invx view %d", 0); } break;   // Adesivos: molduras do avatar e fundos da linha (seletor padronizado)
+			case B_TABROUPAS:   // cofre de roupas: o servidor manda a lista (RPC 203 op 1) e guarda a aba
+				g_stkOpen = false; g_avPanel = false; g_sel = Sel();
+				if (!g_rpView.exchange(true)) Send("/invx view %d", 1);
+				break;
+			case B_TABCRAFT:   // ainda nao existe: so avisa (nao mexe na selecao)
 			{ std::lock_guard<std::mutex> l(g_dm); g_toastMsg = "Em breve"; g_toastType = 0; g_toastUntil = NowMs() + 1500; }
 			break;
 			case B_TRKG: g_tab.store(0); break;
 			case B_TRKT: g_tab.store(1); break;
-			case B_TABINV: g_stkOpen = false; break;
+			case B_TABINV: g_stkOpen = false; if (g_rpView.exchange(false)) { g_sel = Sel(); Send("/invx view %d", 0); } break;
 			case B_AVATAR: g_avPanel = !g_avPanel; break;                       // abre/fecha o painel do avatar (foto + borda)
 			case B_AVPHOTO: g_avPanel = false; Avatar::RequestPick(); break;    // abre a Galeria; o envio ao servidor e o toast saem por Avatar::Tick
 			case B_AVB0: case B_AVB1: case B_AVB2: case B_AVB3: case B_AVB4: Avatar::SetBorder(id - B_AVB0); break;   // escolhe a borda (servidor guarda por conta)
@@ -1065,7 +1072,7 @@ void InventoryUI::draw(ImGuiRenderer* r)
 
 	// ---- cabecalho esquerdo: Mochila ----
 	{
-		const float tw = header(xl, "Mochila");
+		const float tw = header(xl, g_rpView.load() ? "Roupas" : "Mochila");
 		lineTo(xl + tw + 10.0f * u, mainScr ? xl + gridW - 120.0f * u : PX(462.0f));
 		char w1[24], w2[32];
 		snprintf(w1, sizeof(w1), "%s", Kg(S.weight).c_str());
@@ -1243,7 +1250,7 @@ void InventoryUI::draw(ImGuiRenderer* r)
 		for (int i = 0; i < 4; i++)
 		{
 			const TabDef& t = tabs[i];
-			const bool act = g_stkOpen ? (t.id == B_TABADESIVOS) : (t.id == B_TABINV);
+			const bool act = g_stkOpen ? (t.id == B_TABADESIVOS) : (g_rpView.load() ? (t.id == B_TABROUPAS) : (t.id == B_TABINV));
 			const bool pr = g_t.finger >= 0 && g_t.kind == 3 && g_t.btn == t.id;
 			const ImColor col = act ? cText : (pr ? cText : cMute);
 			const float cx = PX(t.ix), x0 = cx - isz * 0.5f, y0i = ty - isz * 0.5f, lw = std::max(1.0f, 1.4f * u);

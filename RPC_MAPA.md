@@ -7,7 +7,7 @@ Atualizado em 28/11/2026. Regra: nunca reutilizar um (RPC, op) abaixo. Op novo =
 | 200 | S→C | roupas CJ real | RPC_ScrSetPlayerClothes |
 | 201 | S→C | HUD (sem emissor achado no servidor atual) | RPC_ScrSetHud |
 | 202 | S→C | maximo_idcard.inc (cartão 3D) | RPC_ScrSetIdCard |
-| 203 | S→C | maximo_inv.inc (ops 1-6,10) **+ maximo_cutscene.inc op 8 (/controles)** — compartilhado de propósito | RPC_ScrInventory |
+| 203 | S→C | maximo_inv.inc (ops 1-7,9,10,11) **+ maximo_cutscene.inc op 8 (/controles)** — compartilhado de propósito | RPC_ScrInventory |
 | 204 | S→C | maximo_mapa.inc | RPC_ScrMap |
 | 205 | S→C | maximo_giro.inc | RPC_ScrGiroflex |
 | 206 | S→C | maximo_wskin.inc | RPC_ScrWeapSkin |
@@ -42,7 +42,8 @@ Atenção: emprego.pwn captura 14-23 e 40-45 por faixa; qualquer op novo nessas 
 ## 4) RPC 247 (servidor→cliente)
 1 toast · 2 veículo (combustível/flags/km) · 3 botão "Entrar no porta-malas" · 4 dentro do porta-malas (0/1/2) · **5 marcador do porta-malas/baú (x,y,z,inRing)** · 6 id da conta (gamemode) · **7 jogadores escondidos no porta-malas (ERA 5, colidia)**. Livres: 8+.
 
-## 5) RPC 203 (inventário) ops: 1 FULL · 2 OPEN · 3 GROUND · 4 TRADE · 5 TOAST · 6 HOTBAR · 8 (cutscene: /controles) · 10 DURA. Livres: 7, 9, 11+.
+## 5) RPC 203 (inventário) ops: 1 FULL · 2 OPEN · 3 GROUND · 4 TRADE · 5 TOAST · 6 HOTBAR · 7 TRAVA DO TIRO · 8 (cutscene: /controles) · 9 THEME (cores/nomes dos ícones) · 10 DURA · 11 PORTA-MALAS. Livres: 12+.
+Comandos ocultos C→S (/invx): ... · view 0|1 (aba Inventário/Roupas; o servidor responde com op 1 FULL da aba — cofre de roupas em roupas_<nome>.ini, slots 40).
 
 ## 6) Slots de SetPlayerAttachedObject: 4 máscara · 5 patinete · 6 celular (poses) · 7-9 armas no corpo (inventário). Livres: 0-3.
 ## 7) Ids de modelo: skins locais 11754-11779 · máscaras 11780-11785 · favela 12010+ · livres em model_ids_livres.txt.
