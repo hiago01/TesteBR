@@ -42,6 +42,7 @@
 #include "samp_widgets/maximoos.h"
 #include "samp_widgets/phone.h"
 #include "samp_widgets/celofs.h"
+#include "samp_widgets/maskofs.h"
 
 #include "samp_widgets/dialogs/dialog.h"
 
@@ -138,6 +139,7 @@ private:
 	JobsUI* m_jobs = nullptr;
 	OrgPanelWidget* m_orgpanel = nullptr;      // Gerenciador de Grupo (/grupo)
 	CelOfsPanel* m_celofs = nullptr;
+	MaskOfsPanel* m_maskofs = nullptr;
 	Label* label;
     Label* label2;
     Label* label3;

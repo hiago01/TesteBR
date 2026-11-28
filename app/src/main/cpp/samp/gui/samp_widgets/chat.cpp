@@ -156,6 +156,13 @@ if (input.length() > 0 && pNetGame)
 
                 return;
         }
+if (input == "/mascaraajuste")
+        {
+            // painel de ajuste das mascaras (esquerda). Com parametros o comando segue para o servidor (admin).
+            MaskOfsPanel::Toggle();
+            addDebugMessage(MaskOfsPanel::IsOpen() ? "[painel] /mascaraajuste aberto (admin; toque numa mascara para ve-la na cabeca; Salvar grava no servidor)" : "[painel] /mascaraajuste fechado");
+            return;
+        }
 if (input == "/celofs")
         {
             // painel de ajuste do celular na mao (esquerda, acima do joystick). Com parametros o comando segue para o servidor.

@@ -212,6 +212,11 @@ bool UI::initialize()
 	m_celofs->setFixedSize(size());
 	m_celofs->setPosition(ImVec2(0.0f, 0.0f));
 	m_celofs->setVisible(true);
+	m_maskofs = new MaskOfsPanel();   // painel /mascaraajuste (mascaras na cabeca)
+	this->addChild(m_maskofs);
+	m_maskofs->setFixedSize(size());
+	m_maskofs->setPosition(ImVec2(0.0f, 0.0f));
+	m_maskofs->setVisible(true);
 
 	// Celular do Maximo RP (iPhone vertical, /celular). Desenha so quando aberto; captura de toque por regiao em AND_TouchEvent_hook.
 	m_phone = new PhoneWidget();
