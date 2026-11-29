@@ -1165,8 +1165,11 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
         }
     }
 
-    // 2) rosto, pele e cabelo (so no modo indice)
-    if (byIndex && (look.tone || look.hairStyle)) {
+    // 2) rosto, pele e cabelo MASCULINOS (so no modo indice). CORRECAO: este bloco usa as texturas do masculino (heads/, pele/torso|leg|feet).
+    // As skins FEMININAS (9/272) NAO podem passar por aqui: antes ele gravava o rosto/pele masculinos em body.head1/torso/leg/feet em `over`
+    // e o ramo feminino (mais abaixo) PULA tudo que ja esta em `over`, entao as texturas 9/heads, 9/torso, 9/leg e 9/feet nunca eram usadas
+    // (rosto masculino com couro, corpo masculino e, no tom 5 rosto 6, a variante transparente do masculino = cabeca sem rosto).
+    if (byIndex && !IsFemModel(model) && (look.tone || look.hairStyle)) {
         if (look.tone) {
             const std::string t = std::to_string(look.tone);
             if (RwTexture* f = GetAppTex("rosto/" + t + "/" + std::to_string(look.face) + ".png")) {
@@ -1195,7 +1198,7 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
                 } else if (hideTex) { over[key] = hideTex; ++nHidden; }
             }
         }
-    } else if (!byIndex && (look.tone || look.hairStyle)) {
+    } else if (!byIndex && !IsFemModel(model) && (look.tone || look.hairStyle)) {
         FLog("[CORPTEX] AVISO: rosto/pele/cabelo exigem o modo indice (contagem de materiais igual ao DFF)");
     }
 
