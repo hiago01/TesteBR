@@ -1172,9 +1172,18 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
     if (byIndex && !IsFemModel(model) && (look.tone || look.hairStyle)) {
         if (look.tone) {
             const std::string t = std::to_string(look.tone);
+            // FORMATO da cabeca: head1..head5 sao 5 malhas (so uma aparece). A base so guarda tom/rosto (textura), entao o formato vem do slot
+            // headN do /skin7 (RPC 232) do jogador 271; sem slot = formato 1. Antes a base sempre forcava o formato 1 (o corpo "mudava" ao trocar a corp).
+            int headShape = 1;
+            if (model == kCorpModel)
+                for (const LookSlots::St& st : look.slots) {
+                    if (st.est != 2 || st.id < 1 || st.id > SkinSlots::kCount) continue;
+                    const char* nm = SkinSlots::kSlots[st.id - 1].name;
+                    if (std::strncmp(nm, "head", 4) == 0 && nm[4] >= '1' && nm[4] <= '5' && !nm[5]) headShape = nm[4] - '0';
+                }
             if (RwTexture* f = GetAppTex("rosto/" + t + "/" + std::to_string(look.face) + ".png")) {
-                over["body.head1"] = f; ++nApp;
-                if (hideTex) for (int h = 2; h <= 5; ++h) { over["body.head" + std::to_string(h)] = hideTex; ++nHidden; }
+                over["body.head" + std::to_string(headShape)] = f; ++nApp;
+                if (hideTex) for (int h = 1; h <= 5; ++h) if (h != headShape) { over["body.head" + std::to_string(h)] = hideTex; ++nHidden; }
             }
             RwTexture* tTorso = GetAppTex("pele/torso/" + t + ".png");
             RwTexture* tLeg   = GetAppTex("pele/leg/" + t + ".png");
@@ -1827,9 +1836,29 @@ static Base ToBase(const Look& l)
     return b;
 }
 
+// 271: o servidor so tem a base (231) depois que o jogador salva pela tela nova; antes disso o visual dele vem dos SLOTS do /skin7 (232).
+// Para a tela de personalizacao partir do que o jogador JA ve (e a troca de corp nao mudar o corpo), le tom/rosto/cabelo dos slots.
+static void DeriveBaseFromSlots(Look& l)
+{
+    std::vector<LocalSlot> sl; uint32_t ver = 0;
+    if (!LocalSlots(sl, ver) || sl.empty()) return;
+    int tone = 0, face = 0, hs = 0, hc = 0;
+    for (const LocalSlot& x : sl) {
+        if (x.id < 1 || x.id > SkinSlots::kCount || x.est != 2) continue;
+        const char* nm = SkinSlots::kSlots[x.id - 1].name;
+        if (std::strcmp(nm, "skin_torso") == 0) tone = x.var;
+        else if (std::strncmp(nm, "head", 4) == 0 && nm[4] >= '1' && nm[4] <= '5' && !nm[5]) { if (x.var >= 100) { face = x.var % 100; if (!tone) tone = x.var / 100; } }
+        else if (std::strncmp(nm, "hair", 4) == 0 && nm[4] >= '1' && nm[4] <= CorpMap::kHairStyles + '0' && !nm[5]) { hs = nm[4] - '0'; hc = x.var; }
+    }
+    if (tone < 1 || tone > CorpMap::kTones) tone = 0;
+    if (tone) { l.tone = (uint8_t)tone; l.face = (uint8_t)std::clamp(face, 1, kFaceVariants[tone]); }
+    if (hs) { l.hairStyle = (uint8_t)hs; l.hairColor = (uint8_t)std::clamp(hc, 1, kHairColors[hs]); }
+}
+
 bool GetLocalBase(Base& out)
 {
     Look l; { std::lock_guard<std::mutex> g(s_qMutex); l = s_localLook; }
+    if (!l.tone && !l.hairStyle && LocalModel() == kCorpModel) DeriveBaseFromSlots(l);
     if (!l.tone && !l.hairStyle && !l.bootSet && !l.pantsSet && !l.shirtSet && !l.under && l.corp.empty()) { l.tone = 1; l.face = 1; l.hairStyle = 1; l.hairColor = 1; }
     out = ToBase(l);
     return true;
