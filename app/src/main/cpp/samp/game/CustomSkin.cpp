@@ -342,6 +342,17 @@ namespace
         return mi ? *reinterpret_cast<RpClump**>(reinterpret_cast<uintptr_t>(mi) + OFF_MODELINFO_CLUMP) : nullptr;
     }
 
+    // A ORDEM de RpClumpForAllAtomics NAO e a ordem do arquivo (a lista de atomics do RW insere no inicio). Com 1 geometria
+    // tanto faz; com 2+ (skin.dff com a geometria extra dos cabelos) o indice global ficava deslocado e as texturas/ocultacoes
+    // caiam no material errado. Ordem estavel e independente do RW: a geometria com MAIS materiais primeiro (o corpo, 89, vem
+    // antes do cabelo extra, 8), empate = ordem em que o RW entregou.
+    static void SortGeomsLikeFile(std::vector<RpGeometry*>& geoms)
+    {
+        if (geoms.size() < 2) return;
+        auto nmat = [](RpGeometry* g) { return *reinterpret_cast<int32_t*>(reinterpret_cast<uintptr_t>(g) + OFF_GEOM_NUMMATERIALS); };
+        std::stable_sort(geoms.begin(), geoms.end(), [&](RpGeometry* a, RpGeometry* b) { return nmat(a) > nmat(b); });
+    }
+
     RpAtomic* CollectGeomCB(RpAtomic* atomic, void* data)
     {
         auto* geoms = static_cast<std::vector<RpGeometry*>*>(data);
@@ -358,6 +369,7 @@ namespace
         if (!clump) return false;
         std::vector<RpGeometry*> geoms;
         RpClumpForAllAtomics(clump, CollectGeomCB, &geoms);
+        SortGeomsLikeFile(geoms);
         for (RpGeometry* g : geoms)
         {
             const uintptr_t base = reinterpret_cast<uintptr_t>(g);
