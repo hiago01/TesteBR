@@ -201,6 +201,18 @@ namespace
 		FLog("[CIDADE] banco texdb cidade carregado (%s)", ext);
 	}
 
+	// Tile 8x8 liso (cor do oceano) para o slot que nao tem PNG nem tile no banco mapa.
+	int g_blankMade = 0;
+	RwTexture* MakeBlankTile(int idx)
+	{
+		uint8_t px[8 * 8 * 4];
+		for (int i = 0; i < 64; ++i) { px[i * 4] = (uint8_t)g_ocean[0]; px[i * 4 + 1] = (uint8_t)g_ocean[1]; px[i * 4 + 2] = (uint8_t)g_ocean[2]; px[i * 4 + 3] = 255; }
+		char nm[24]; std::snprintf(nm, sizeof(nm), "radarblank%03d", idx);
+		RwTexture* t = MakeTexture(px, 8, 8, nm);
+		if (t && ++g_blankMade == 1) FLog("[RADARSKIN] tile %03d sem PNG e sem banco: usando tile liso (evita o crash do radar nativo em StreamRadarSections)", idx);
+		return t;
+	}
+
 	void EnsureInit();
 	// Poe o tile do skin em gRadarTextures[idx] se ainda estiver vazio. true = o slot ficou preenchido por nos.
 	bool FillSlot(int x, int y)
@@ -211,7 +223,10 @@ namespace
 		if (arr[idx]) return false;
 		if (RwTexture* t = LoadTileDb(idx)) { arr[idx] = t; g_loaded++; return true; }      // 1o: banco texdb (comprimido, sem decodificar PNG)
 		if (RwTexture* t = LoadTile(idx, 0)) { arr[idx] = t; g_loaded++; return true; }      // 2o: PNG
-		return false;                                                                        // 3o: nativo (o original preenche)
+		// 3o: tile liso da cor do oceano. NAO deixar para o nativo: StreamRadarSections carrega 'radarNN' do banco gta3 e, se a textura
+		// nao existir, faz ++t->refCount com t == NULL (SIGSEGV, fault addr 0x64) - derrubava o jogo ao entrar num tile sem PNG/banco.
+		if (RwTexture* t = MakeBlankTile(idx)) { arr[idx] = t; g_loaded++; return true; }
+		return false;                                                                        // 4o: nativo (so se nem o tile liso deu)
 	}
 
 	void CRadar__RequestMapSection_hook(int x, int y)

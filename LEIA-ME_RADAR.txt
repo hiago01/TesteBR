@@ -1,0 +1,4 @@
+Correcao do crash do radar (SIGSEGV em CRadar::StreamRadarSections, fault 0x64)
+Causa: tile sem PNG e sem banco mapa -> radar nativo faz ++t->refCount em textura NULL.
+Correcao: RadarSkin.cpp passa a preencher o slot com tile liso da cor do oceano antes de deixar o nativo agir.
+NAO COMPILADO/TESTADO aqui. Extraia na raiz do projeto.
