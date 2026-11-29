@@ -27,7 +27,7 @@ namespace
 {
 	struct RankRow { uint32_t pos = 0; std::string name; uint32_t val = 0; bool online = false; };
 	struct PodInfo { bool ok = false; uint32_t acc = 0; uint8_t border = 0, style = 0; };
-	struct RankState { bool have = false, loading = false; std::vector<RankRow> rows; uint32_t mePos = 0, meVal = 0; int64_t t = 0, reqT = 0; PodInfo pod[3]; };
+	struct RankState { bool have = false, loading = false; std::vector<RankRow> rows; uint32_t mePos = 0, meVal = 0; int64_t t = 0, reqT = 0; int64_t nextAt = 0; PodInfo pod[3]; };   // nextAt: instante (ms) em que o servidor atualiza o ranking (0 = servidor antigo)
 	struct RuleLine { int style = 0; std::string text; };
 	struct WLine { int style = 0; float y = 0.0f, h = 0.0f; std::string text; bool first = true; };
 	struct RuleState { bool have = false, loading = false; int64_t reqT = 0; std::vector<RuleLine> lines; float layU = 0.0f, layW = 0.0f, total = 0.0f; std::vector<WLine> wl; };
@@ -222,6 +222,7 @@ bool PerfilPanel::OnRank(RakNet::BitStream& bs)
 		d.pod[k].ok = true; d.pod[k].acc = acc; d.pod[k].border = bd; d.pod[k].style = st;
 	}
 	d.have = true; d.t = NowMs();
+	{ uint16_t left = 0; if (bs.Read(left)) d.nextAt = d.t + (int64_t)std::max<int>(left, 5) * 1000 + 1500; }      // (fim do pacote, opcional) segundos ate a proxima atualizacao
 	std::lock_guard<std::mutex> l(g_mtx);
 	if (seq == 0 || seq != g_netInfo.seq) return true;                       // resposta de uma tela que ja foi trocada: ignora (nao e erro)
 	g_netRanks.push_back({(int)seq, (int)cat, std::move(d)});
@@ -517,7 +518,20 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		const float CW = 668.0f, X1 = CX0 + CW;
 		NavIcon(r, 2, V(CX0 + 14.0f, 134.0f).x, V(CX0 + 14.0f, 134.0f).y, 1.9f * u, A(226, 238, 255, 235));
 		txt(CX0 + 40.0f, 120.0f, A(240, 246, 255, 255), "Ranking de jogadores", 19.0f, true);
-		{ const std::string up = "Atualizado a cada 10 minutos"; txt(X1 - txtW(up, 11.5f), 126.0f, A(206, 222, 248, 235), up, 11.5f, true); }
+		{
+			std::string up = "Atualizado a cada 10 minutos";
+			if (!g_i.cats.empty())
+			{
+				auto it = g_rank.find(g_i.cats[(size_t)std::clamp(g_rankCat, 0, (int)g_i.cats.size() - 1)]);
+				if (it != g_rank.end() && it->second.have && it->second.nextAt > 0)
+				{
+					const int64_t ms = std::max<int64_t>(0, it->second.nextAt - 1500 - now);
+					const int sec = (int)(ms / 1000), m = sec / 60, sc = sec % 60;
+					char b[48]; std::snprintf(b, sizeof(b), "Atualiza em %d:%02d", m, sc); up = b;
+				}
+			}
+			txt(X1 - txtW(up, 11.5f), 126.0f, A(206, 222, 248, 235), up, 11.5f, true);
+		}
 		// abas das categorias
 		{
 			float x = CX0;
@@ -597,7 +611,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		}
 		else
 		{
-			if (now - rs->t > 600000) wantRank = catId;                      // dado velho (>10 min): pede de novo sem apagar o que ja esta na tela
+			if (rs->nextAt > 0 ? now >= rs->nextAt : now - rs->t > 600000) wantRank = catId;     // chegou a hora da atualizacao do servidor (ou dado velho >10 min): pede de novo sem apagar o que ja esta na tela
 			const float RH = showPod ? 30.0f : 34.0f;
 			const int k0 = showPod ? std::min(3, (int)rs->rows.size()) : 0;     // com podio: a tabela comeca no 4o lugar
 			float y = TY0 + 34.0f;
