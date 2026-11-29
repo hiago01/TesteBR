@@ -103,6 +103,15 @@ namespace SkinSlots
         { "tat_legs",     "fantasy_tatto_leg_l_1,fantasy_tatto_leg_l_2,fantasy_tatto_leg_l_3,fantasy_tatto_leg_l_4,fantasy_tatto_leg_l_5,"
                           "fantasy_tatto_leg_r_1,fantasy_tatto_leg_r_2,fantasy_tatto_leg_r_3,fantasy_tatto_leg_r_4,fantasy_tatto_leg_r_5",
                           "tattoo/legs_top", 0 },
+        // novos cabelos (ids 62..69, ver maximo_look.inc): geometria 2 do skin.dff, 1 material cada
+        { "hair7",    "fantasy_m_hair7",    "hair/7",    1 },
+        { "hair8",    "fantasy_m_hair8",    "hair/8",    1 },
+        { "hair9",    "fantasy_m_hair9",    "hair/9",    1 },
+        { "hair10",    "fantasy_m_hair10",    "hair/10",    1 },
+        { "hair11",    "fantasy_m_hair11",    "hair/11",    1 },
+        { "hair12",    "fantasy_m_hair12",    "hair/12",    1 },
+        { "hair13",    "fantasy_m_hair13",    "hair/13",    1 },
+        { "hair14",    "fantasy_m_hair14",    "hair/14",    1 },
     };
     static constexpr int kCount = (int)(sizeof(kSlots) / sizeof(kSlots[0]));
 
@@ -214,7 +223,7 @@ namespace SkinSlots
         "clock1,clock2",
         "ear1,ear2,ear3,ear4",
         "glasse1,glasse2",
-        "hair1,hair2,hair3,hair4",
+        "hair1,hair2,hair3,hair4,hair7,hair8,hair9,hair10,hair11,hair12,hair13,hair14",
         "head1,head2,head3,head4,head5",
         "mask1,mask2",
         "pants1,pants2,pants3,pants4,short1,short2,short3",
@@ -272,7 +281,7 @@ namespace SkinSlots
 
     static const UiCategory kUiCategories[] = {
         { "ROUPAS",    "torso1,torso2,torso3,torso4,pants1,pants2,pants3,pants4,short1,short2,short3,underwear" },
-        { "CABELO",    "hair1,hair2,hair3,hair4" },
+        { "CABELO",    "hair1,hair2,hair3,hair4,hair7,hair8,hair9,hair10,hair11,hair12,hair13,hair14" },
         { "ROSTO",     "head1,head2,head3,head4,head5" },
         { "PELE",      "skin_torso,skin_leg,skin_feet" },     // tom de pele: so skin_torso aparece (muda corpo + rosto juntos)
         { "ACESSÓRIOS","glasse1,glasse2,ear1,ear2,ear3,ear4,clock1,clock2,mask1,mask2,necklace1,hat1" },
