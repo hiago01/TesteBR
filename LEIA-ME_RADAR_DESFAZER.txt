@@ -1,0 +1,1 @@
+Desfaz a correcao do radar: devolve o RadarSkin.cpp original (da Source_ATualDoM23HR). Extraia na raiz do projeto e recompile.

@@ -23,7 +23,7 @@ public:
 
     static inline CStore<CAtomicModelInfo, 20000> ms_atomicModelInfoStore;
 
-    static constexpr int32 NUM_VEHICLE_MODEL_INFOS = 270;
+    static constexpr int32 NUM_VEHICLE_MODEL_INFOS = 340;   // 212 vanilla + 24 mx_* + 42 carros do touch.img (Novov2texdb) + folga
     static inline CStore<CVehicleModelInfo, NUM_VEHICLE_MODEL_INFOS> ms_vehicleModelInfoStore;
 
     static CPedModelInfo *AddPedModel(int index);
