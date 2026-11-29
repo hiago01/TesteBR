@@ -1194,7 +1194,9 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
     // ganharia da prévia, que vive no molde). Ao confirmar/cancelar a flag cai e o ped é refeito com o snapshot do servidor.
     const bool previewSuspend = s_localPreview.load() && pNetGame && pNetGame->GetPlayerPool() && id == pNetGame->GetPlayerPool()->GetLocalPlayerID();
     int nSlot = 0, nSlotMiss = 0;
-    if (!look.slots.empty() && !previewSuspend) {
+    // skins FEMININAS (9/272) nunca usam os slots do /skin7: a tabela de slots e MASCULINA (skin_torso/leg/feet = peles masculinas) e,
+    // se um snapshot chegasse, as peles masculinas iam para `over` ANTES do bloco feminino e ganhavam das peles 9/torso|leg|feet.
+    if (!look.slots.empty() && !previewSuspend && !IsFemModel(model)) {
         if (!byIndex) {
             FLog("[CORPTEX] AVISO: slots do /skin7 exigem o modo indice (contagem de materiais igual ao DFF): ignorados");
         } else {
