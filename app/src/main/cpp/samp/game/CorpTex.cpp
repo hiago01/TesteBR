@@ -1873,6 +1873,16 @@ int FemCount(int kind, int a)
 }
 
 std::vector<std::string> FemCorps() { return ListCorps(kFemCorpModel); }
+std::vector<std::string> MaleCorps() { return ListCorps(kCorpModel); }
+
+bool SendLocalCorp(const std::string& name)
+{
+    if (!pNetGame) return false;
+    std::string n;
+    for (char ch : name) { if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_') n += ch; }   // nome de pasta do banco: nada de espaco/aspas no comando
+    pNetGame->SendChatCommand(n.empty() ? "/corp limpar" : ("/corp " + n).c_str());
+    return true;
+}
 
 std::string VisualCommand(const std::string& cmdIn, const std::string& argsIn)   // /rosto /cabelo /pele /visual
 {

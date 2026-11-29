@@ -72,6 +72,8 @@ int  FemCount(int kind, int a);             // kind 0 rostos do tom a | 1 cores 
 int  FemExtraCount(int k);                  // itens da categoria k (0..11) do config.lua
 const char* FemExtraName(int k, int i);     // nome do item i (1..n) no config.lua
 std::vector<std::string> FemCorps();        // corps da policial (banco texdb/skins 272/corp/)
+std::vector<std::string> MaleCorps();       // corps do policial 271 (banco texdb/skins corp/<nome>/): as mesmas do /corp do servidor
+bool SendLocalCorp(const std::string& name);  // "/corp <nome>" (vazio = "/corp limpar"): o servidor valida, grava e retransmite. false = sem conexao
 
 bool BeginRender(void* entity);            // thread do jogo, dentro de CEntity::Render
 void EndRender(void* entity);
