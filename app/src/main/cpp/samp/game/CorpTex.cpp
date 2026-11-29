@@ -177,29 +177,29 @@ constexpr int kFemExN = 12;
 struct FemExtraItem { const char* name; const char* mats; const char* rel; const char* na; };
 // GERADO de config.lua (clothesConfig[9] / clothesManage[9]). Nao editar a mao.
 static const FemExtraItem kFemEx0[] = { // brow
-    {"eyebrown_1", "body.eyebrown1", "eyebrown/1", ""},
-    {"eyebrown_2", "body.eyebrown1", "eyebrown/2", ""},
-    {"eyebrown_3", "body.eyebrown1", "eyebrown/3", ""},
-    {"eyebrown_4", "body.eyebrown1", "eyebrown/4", ""},
-    {"eyebrown_5", "body.eyebrown1", "eyebrown/5", ""},
-    {"eyebrown_6", "body.eyebrown1", "eyebrown/6", ""},
-    {"eyebrown_7", "body.eyebrown1", "eyebrown/7", ""},
-    {"eyebrown_8", "body.eyebrown1", "eyebrown/8", ""},
-    {"eyebrown_9", "body.eyebrown1", "eyebrown/9", ""},
-    {"eyebrown_10", "body.eyebrown1", "eyebrown/10", ""},
-    {"eyebrown_11", "body.eyebrown1", "eyebrown/11", ""},
-    {"eyebrown_12", "body.eyebrown1", "eyebrown/12", ""},
-    {"eyebrown_13", "body.eyebrown1", "eyebrown/13", ""},
-    {"eyebrown_14", "body.eyebrown1", "eyebrown/14", ""},
-    {"eyebrown_15", "body.eyebrown1", "eyebrown/15", ""},
-    {"eyebrown_16", "body.eyebrown1", "eyebrown/16", ""},
-    {"eyebrown_17", "body.eyebrown1", "eyebrown/17", ""},
-    {"eyebrown_18", "body.eyebrown1", "eyebrown/18", ""},
-    {"eyebrown_19", "body.eyebrown1", "eyebrown/19", ""},
-    {"eyebrown_20", "body.eyebrown1", "eyebrown/20", ""},
-    {"eyebrown_21", "body.eyebrown1", "eyebrown/21", ""},
-    {"eyebrown_22", "body.eyebrown1", "eyebrown/22", ""},
-    {"eyebrown_23", "body.eyebrown1", "eyebrown/23", ""},
+    {"eyebrown_1", "body.eyebrown1", "9/eyebrown/1", ""},
+    {"eyebrown_2", "body.eyebrown1", "9/eyebrown/2", ""},
+    {"eyebrown_3", "body.eyebrown1", "9/eyebrown/3", ""},
+    {"eyebrown_4", "body.eyebrown1", "9/eyebrown/4", ""},
+    {"eyebrown_5", "body.eyebrown1", "9/eyebrown/5", ""},
+    {"eyebrown_6", "body.eyebrown1", "9/eyebrown/6", ""},
+    {"eyebrown_7", "body.eyebrown1", "9/eyebrown/7", ""},
+    {"eyebrown_8", "body.eyebrown1", "9/eyebrown/8", ""},
+    {"eyebrown_9", "body.eyebrown1", "9/eyebrown/9", ""},
+    {"eyebrown_10", "body.eyebrown1", "9/eyebrown/10", ""},
+    {"eyebrown_11", "body.eyebrown1", "9/eyebrown/11", ""},
+    {"eyebrown_12", "body.eyebrown1", "9/eyebrown/12", ""},
+    {"eyebrown_13", "body.eyebrown1", "9/eyebrown/13", ""},
+    {"eyebrown_14", "body.eyebrown1", "9/eyebrown/14", ""},
+    {"eyebrown_15", "body.eyebrown1", "9/eyebrown/15", ""},
+    {"eyebrown_16", "body.eyebrown1", "9/eyebrown/16", ""},
+    {"eyebrown_17", "body.eyebrown1", "9/eyebrown/17", ""},
+    {"eyebrown_18", "body.eyebrown1", "9/eyebrown/18", ""},
+    {"eyebrown_19", "body.eyebrown1", "9/eyebrown/19", ""},
+    {"eyebrown_20", "body.eyebrown1", "9/eyebrown/20", ""},
+    {"eyebrown_21", "body.eyebrown1", "9/eyebrown/21", ""},
+    {"eyebrown_22", "body.eyebrown1", "9/eyebrown/22", ""},
+    {"eyebrown_23", "body.eyebrown1", "9/eyebrown/23", ""},
 };
 static const FemExtraItem kFemEx1[] = { // makeup
     {"makeup_1", "body.makeup1", "9/makeup/1", ""},
@@ -1349,11 +1349,16 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
             if (it != over.end() && it->second == hideTex) continue;
             over[k] = hideTex; ++nHidden;
         }
-        RwTexture* tBrow = P("eyebrown/1");
+        // sobrancelhas FEMININAS proprias (banco: 9/eyebrown/N, mais finas). Banco antigo sem elas: cai na masculina do mesmo numero.
+        auto PBrow = [&](const std::string& rel) -> RwTexture* {
+            if (RwTexture* t = P(rel)) return t;
+            return rel.compare(0, 2, "9/") == 0 ? P(rel.substr(2)) : nullptr;
+        };
+        RwTexture* tBrow = PBrow("9/eyebrown/1");
         // ---- extras do config.lua (so modelos femininos): sobrancelha, maquiagem, acessorios e tatuagens ----
         auto exItem = [&](int k) -> const FemExtraItem* { const int v = look.ex[k]; return (v >= 1 && v <= kFemEx[k].n) ? &kFemEx[k].it[v - 1] : nullptr; };
         auto splitCsv = [](const char* q) { std::vector<std::string> o; while (*q) { const char* e = std::strchr(q, ','); o.emplace_back(e ? std::string(q, (size_t)(e - q)) : std::string(q)); if (!e) break; q = e + 1; } return o; };
-        if (const FemExtraItem* it = exItem(0)) if (RwTexture* t = P(it->rel)) tBrow = t;                              // sobrancelha escolhida (body.eyebrown1)
+        if (const FemExtraItem* it = exItem(0)) if (RwTexture* t = PBrow(it->rel)) tBrow = t;                              // sobrancelha escolhida (body.eyebrown1)
         if (const FemExtraItem* it = exItem(1)) if (RwTexture* t = P(it->rel)) { over["body.makeup1"] = t; ++nApp; }   // maquiagem sobre o rosto 1 (body.makeup1)
         for (int k = 2; k <= 5; ++k) if (const FemExtraItem* it = exItem(k)) if (RwTexture* t = P(it->rel))           // brinco, relogio, mascara, mochila
             for (const std::string& m : splitCsv(it->mats)) if (!m.empty()) { over[m] = t; ++nApp; }
