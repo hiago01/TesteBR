@@ -72,12 +72,6 @@ namespace
 	bool                 g_toastErr   = false;
 	int64_t              g_toastUntil = 0;
 
-	// ---- aba CORP do provador masculino (skin 271, uniforme): mesmas corps do /corp do servidor, como a aba CORP do 272 ----
-	bool                     g_corpOn = false;          // o ped local e o 271: aparece a categoria CORP depois das normais
-	std::vector<std::string> g_mCorps;                  // pastas corp/<nome>/ do banco texdb/skins (CorpTex::MaleCorps)
-	std::string              g_corpWant;                // corp pedida e ainda nao refletida pelo servidor ("-" = tirar)
-	int64_t                  g_corpWantAt = 0, g_corpLastSend = 0;
-
 	enum Kind { K_NONE = 0, K_CAT, K_ROW, K_VAR, K_PREV, K_NEXT, K_TOGGLE, K_APPLY, K_CANCEL, K_BACK, K_PREPARE, K_EXIT_SAVE, K_EXIT_DISCARD, K_EXIT_STAY };
 
 	struct Hit { int kind = K_NONE; int idx = -1; };
@@ -151,34 +145,9 @@ namespace
 	// rotulo da variante: rosto mostra so o rosto (o tom vem do corpo); demais = o proprio numero
 	int VarLabel(const SlotState* u, int v) { return (u && u->varMod > 0) ? v % u->varMod : v; }
 
-	int         CatCount() { return SkinSlots::kUiCategoryCount + (g_corpOn ? 1 : 0); }
-	bool        InCorp()   { return g_corpOn && g_cat == SkinSlots::kUiCategoryCount; }
-	const char* CatTitle(int i) { return i < SkinSlots::kUiCategoryCount ? SkinSlots::kUiCategories[i].title : "CORP"; }
-
-	// corp que o servidor/olho ve agora ("" = nenhuma). Enquanto o pedido enviado nao volta (RPC 231), mostra o pedido (max 3 s).
-	std::string ShownCorp()
-	{
-		CorpTex::Base b; CorpTex::GetLocalBase(b);
-		const std::string cur = b.corp;
-		if (!g_corpWant.empty())
-		{
-			const std::string want = (g_corpWant == "-") ? std::string() : g_corpWant;
-			if (cur == want || NowMs() - g_corpWantAt > 3000) g_corpWant.clear();
-			else return want;
-		}
-		return cur;
-	}
-	int CorpRow(const std::string& cur)      // linha da lista: 0 = (sem corp), 1.. = g_mCorps; -1 = corp que nao esta no banco
-	{
-		if (cur.empty()) return 0;
-		for (size_t i = 0; i < g_mCorps.size(); ++i) if (g_mCorps[i] == cur) return (int)i + 1;
-		return -1;
-	}
-
 	void RebuildCategory()
 	{
 		g_catSlots.clear();
-		if (InCorp()) return;                   // CORP nao usa slots: a lista sao as corps do banco
 		for (int k = 0; k < SkinSlots::kCount; ++k)
 			if (SkinSlots::UiCategoryOf(SlotAt(k).name) == g_cat && !IsToneHelper(SlotAt(k).name)) g_catSlots.push_back(k);
 	}
@@ -188,7 +157,6 @@ namespace
 	void SelectDefault()
 	{
 		g_sel = -1;
-		if (InCorp()) { g_scrollList = 0.0f; g_scrollVar = 0.0f; g_scrollToUsed = true; return; }
 		int firstOk = -1;
 		for (int k : g_catSlots)
 		{
@@ -245,7 +213,7 @@ namespace
 
 
 // =====================================================================================
-//  /provador FEMININO (modelos 9 = FemininaNormal e 272 = policial feminina)
+//  /provador de BASE (modelos 9 = FemininaNormal, 272 = policial feminina e 271 = policial masculino)
 //  Usa a BASE sincronizada (CorpTex, RPC 231): pele/rosto, cabelo, camisa, calca, calcado, intima (9) ou corp (272).
 //  Previa so no seu ator; APLICAR envia "/lookx base ..." ao servidor (autoridade); CANCELAR/sair sem salvar volta ao que estava.
 //  Nao usa o motor de slots do /skin7 (CustomSkin) -- o provador masculino (7/271) continua exatamente como era.
@@ -264,10 +232,12 @@ namespace
 	const FemCat kFemCats9[]   = { {"PELE E ROSTO", FK_FACE}, {"CABELO", FK_HAIR}, {"CAMISA", FK_SHIRT}, {"CALÇA", FK_PANTS}, {"CALÇADO", FK_BOOT},
 	                               {"MAQUIAGEM", FK_MAKEUP}, {"SOBRANCELHA", FK_BROW}, {"ACESSÓRIOS", FK_ACC}, {"TATUAGEM", FK_TAT} };
 	const FemCat kFemCats272[] = { {"PELE E ROSTO", FK_FACE}, {"CABELO", FK_HAIR}, {"MAQUIAGEM", FK_MAKEUP}, {"SOBRANCELHA", FK_BROW}, {"CORP", FK_CORP} };
-	int            FemCatCount() { return g_fModel == 272 ? 5 : 9; }
+	// 271 (policial masculino): tela propria, SO o que o modelo tem: tom de pele + rosto, cabelo (estilos 1..4) e corp. Sem roupas/acessorios/mochila do 7.
+	const FemCat kFemCats271[] = { {"PELE E ROSTO", FK_FACE}, {"CABELO", FK_HAIR}, {"CORP", FK_CORP} };
+	int            FemCatCount() { return g_fModel == 272 ? 5 : g_fModel == 271 ? 3 : 9; }
 	// categoria de extras (CorpTex::Base::ex) de uma linha: acessorios 2..5 (brinco, relogio, mascara, mochila) | tatuagens 6..11 (peito, costas, braco E/D, perna E/D)
 	int FemExK(int kind, int row) { return kind == FK_ACC ? 1 + row : kind == FK_TAT ? 5 + row : -1; }
-	const FemCat&  FemCatAt(int i) { return g_fModel == 272 ? kFemCats272[i] : kFemCats9[i]; }
+	const FemCat&  FemCatAt(int i) { return g_fModel == 272 ? kFemCats272[i] : g_fModel == 271 ? kFemCats271[i] : kFemCats9[i]; }
 
 	struct FemRow { std::string label; int val; };
 
@@ -277,7 +247,7 @@ namespace
 		switch (kind)
 		{
 			case FK_FACE:  for (int t = 1; t <= 6; ++t) v.push_back({"Tom de pele " + std::to_string(t), t}); break;
-			case FK_HAIR:  v.push_back({"Sem cabelo", 0}); for (int t = 1; t <= 5; ++t) v.push_back({"Estilo " + std::to_string(t), t}); break;
+			case FK_HAIR:  v.push_back({"Sem cabelo", 0}); for (int t = 1; t <= (g_fModel == 271 ? 4 : 5); ++t) v.push_back({"Estilo " + std::to_string(t), t}); break;
 			// nomes = config.lua (clothesManage[9]); pasta 1 de calca/camisa = calcinha/sutia (roupa de baixo padrao)
 			case FK_SHIRT: { static const char* n[6] = {"Top (sutiã)", "Blusa cropped", "Cropped", "Cropped c/ decote", "Camiseta", "Moletom"};
 			                 v.push_back({"Padrão (sutiã 1)", 0}); for (int t = 1; t <= 6; ++t) v.push_back({std::to_string(t) + " - " + n[t - 1], t}); break; }
@@ -302,8 +272,8 @@ namespace
 	{
 		switch (kind)
 		{
-			case FK_FACE:  return CorpTex::FemCount(0, row);
-			case FK_HAIR:  return CorpTex::FemCount(1, row);
+			case FK_FACE:  return g_fModel == 271 ? CorpTex::MaleCount(0, row) : CorpTex::FemCount(0, row);   // 271 = rostos/cores MASCULINOS (mesmos limites do servidor)
+			case FK_HAIR:  return g_fModel == 271 ? CorpTex::MaleCount(1, row) : CorpTex::FemCount(1, row);
 			case FK_BOOT:  return CorpTex::FemCount(2, row);
 			case FK_PANTS: return CorpTex::FemCount(3, row);
 			case FK_SHIRT: return CorpTex::FemCount(4, row);
@@ -390,7 +360,7 @@ namespace
 	{
 		g_fem = true; g_fModel = model;
 		g_fCat = 0; g_fScrollList = 0.0f; g_fScrollVar = 0.0f;
-		g_fCorps = CorpTex::FemCorps();
+		g_fCorps = model == 271 ? CorpTex::MaleCorps() : CorpTex::FemCorps();
 		CorpTex::GetLocalBase(g_fOrig);
 		g_fWork = g_fOrig;
 		g_fRow = FemCurRow(FemCatAt(0).kind);
@@ -563,8 +533,8 @@ namespace
 		// ---- pintura ----
 		r->drawRect(ImVec2(m, hdrY), ImVec2(scr.x - m, hdrY + hdrH), cPanel, true);
 		r->drawRect(ImVec2(m, hdrY + hdrH - 2.0f * k), ImVec2(scr.x - m, hdrY + hdrH), cBlue, true);
-		r->drawText(ImVec2(m + 10.0f * k, hdrY + 4.0f * k), cBlue, g_fModel == 272 ? "/PROVADOR - SKIN 272" : "/PROVADOR - SKIN 9", false, fsS);
-		r->drawText(ImVec2(m + 10.0f * k, hdrY + 16.0f * k), cText, "PERSONALIZAÇÃO", false, 17.0f * k);
+		r->drawText(ImVec2(m + 10.0f * k, hdrY + 4.0f * k), cBlue, g_fModel == 272 ? "/PROVADOR - SKIN 272" : g_fModel == 271 ? "/PROVADOR - SKIN 271 (UNIFORME)" : "/PROVADOR - SKIN 9", false, fsS);
+		r->drawText(ImVec2(m + 10.0f * k, hdrY + 16.0f * k), cText, g_fModel == 271 ? "PERSONALIZAÇÃO DO UNIFORME" : "PERSONALIZAÇÃO", false, 17.0f * k);
 
 		auto button = [&](const ImVec2& a, const ImVec2& b, const char* text, bool enabled, bool accent, float size) {
 			r->drawRect(a, b, enabled ? (accent ? cBlue : cPanel2) : cOff, true);
@@ -668,9 +638,9 @@ void Provador::Open()
 		g_events.clear();
 	}
 	for (auto& c : g_claimed) c.store(false);
-	{   // skin feminina (9/272): abre o provador feminino (base sincronizada); 7/271 e as demais seguem no provador de sempre
+	{   // skin feminina (9/272): abre o provador feminino (base sincronizada); 7 e as demais seguem no provador de sempre
 		const int lm = CorpTex::LocalModel();
-		if (lm == 9 || lm == 272)
+		if (lm == 9 || lm == 272 || lm == 271)      // 271 = tela propria do uniforme masculino (so pele/rosto, cabelo e corp)
 		{
 			g_drag = Drag();
 			FemOpen(lm);
@@ -778,20 +748,9 @@ void Provador::draw(ImGuiRenderer* r)
 	{
 		g_drag = Drag();
 		g_cat = 0; g_sel = -1; g_haveSt = false; g_stVer = ~0u; g_noticeInit = false;
-		g_corpOn = false; g_mCorps.clear(); g_corpWant.clear();     // reavaliados logo abaixo (modelo atual)
 		g_toastUntil = 0; g_okToast.clear(); g_afterPrepare = false; g_exitAfterSave = false; g_confirmExit.store(false);
 		RebuildCategory();
 		Request("refresh", nullptr);
-	}
-
-	{   // aba CORP: so com o uniforme (271); se o modelo mudou com a tela aberta, a aba some/aparece
-		const bool on = CorpTex::LocalModel() == 271;
-		if (on != g_corpOn)
-		{
-			g_corpOn = on;
-			if (on) g_mCorps = CorpTex::MaleCorps(); else { g_mCorps.clear(); g_corpWant.clear(); }
-		}
-		if (g_cat >= CatCount()) { g_cat = 0; RebuildCategory(); SelectDefault(); }
 	}
 
 	// ---- estado real publicado pelo CCustomSkin (so copia quando mudou) ----
@@ -891,8 +850,7 @@ void Provador::draw(ImGuiRenderer* r)
 	const float gap = 6.0f * k;
 
 	// lista de opcoes / grade de variantes
-	const bool  inCorp = InCorp();
-	const int   nRows = inCorp ? (int)g_mCorps.size() + 1 : (int)g_catSlots.size();
+	const int   nRows = (int)g_catSlots.size();
 	const float listContent = nRows * rowH;
 	const float listView = listBot - listTop;
 	const float listMax = std::max(0.0f, listContent - listView);
@@ -907,7 +865,7 @@ void Provador::draw(ImGuiRenderer* r)
 	{   // volta ao item USADO: deixa a linha dele e a celula da variante em uso (id do <n>.png) dentro da vista
 		g_scrollToUsed = false;
 		for (int i = 0; i < nRows; ++i)
-			if (inCorp ? (i == CorpRow(ShownCorp())) : (g_catSlots[(size_t)i] == g_sel))
+			if (g_catSlots[(size_t)i] == g_sel)
 			{
 				const float top0 = i * rowH, bot0 = top0 + rowH;
 				if (top0 < g_scrollList) g_scrollList = top0;
@@ -977,10 +935,10 @@ void Provador::draw(ImGuiRenderer* r)
 		}
 		if (inBox(x, y, apA, apB)) { h.kind = K_APPLY; return h; }
 		if (inBox(x, y, caA, caB)) { h.kind = K_CANCEL; return h; }
-		if (inRect(x, y, catX, top, catX + catW, top + CatCount() * (catH + catGap)))
+		if (inRect(x, y, catX, top, catX + catW, top + SkinSlots::kUiCategoryCount * (catH + catGap)))
 		{
 			const int i = (int)((y - top) / (catH + catGap));
-			if (i >= 0 && i < CatCount()) { h.kind = K_CAT; h.idx = i; return h; }
+			if (i >= 0 && i < SkinSlots::kUiCategoryCount) { h.kind = K_CAT; h.idx = i; return h; }
 		}
 		if (inRect(x, y, panX, listTop, panX + panW, listBot))
 		{
@@ -1044,18 +1002,6 @@ void Provador::draw(ImGuiRenderer* r)
 			case K_ROW:
 			{
 				if (h.idx < 0 || h.idx >= nRows) break;
-				if (inCorp)      // CORP: vai direto ao servidor (/corp <nome> | /corp limpar); ele grava e retransmite a todos
-				{
-					const std::string name = (h.idx == 0) ? std::string() : g_mCorps[(size_t)h.idx - 1];
-					if (name == ShownCorp()) break;
-					if (!online) { Toast("Sem conexão com o servidor: não é possível trocar a corp", true); break; }
-					const int64_t t = NowMs();
-					if (t - g_corpLastSend < 700) { Toast("Aguarde um instante...", false); break; }
-					if (!CorpTex::SendLocalCorp(name)) { Toast("Sem conexão com o servidor", true); break; }
-					g_corpLastSend = t; g_corpWant = name.empty() ? std::string("-") : name; g_corpWantAt = t;
-					Toast(name.empty() ? "Corp removida" : "Corp " + name + " enviada ao servidor", false);
-					break;
-				}
 				const int k2 = g_catSlots[(size_t)h.idx];
 				const SlotState* u = StateOf(k2);
 				if (!u || !u->hasMaterial) { Toast("Este item não existe no modelo carregado", true); break; }
@@ -1172,7 +1118,7 @@ void Provador::draw(ImGuiRenderer* r)
 	};
 
 	// categorias
-	for (int i = 0; i < CatCount(); ++i)
+	for (int i = 0; i < SkinSlots::kUiCategoryCount; ++i)
 	{
 		const float ay = top + i * (catH + catGap);
 		const bool act = (i == g_cat);
@@ -1182,44 +1128,18 @@ void Provador::draw(ImGuiRenderer* r)
 			r->drawRect(ImVec2(catX, ay), ImVec2(catX + 3.0f * k, ay + catH), cBlue, true);
 			r->drawRect(ImVec2(catX, ay), ImVec2(catX + catW, ay + catH), cBlueBg, true);
 		}
-		const char* t = CatTitle(i);
+		const char* t = SkinSlots::kUiCategories[i].title;
 		const ImVec2 ts = r->calculateTextSize(t, fs);
 		r->drawText(ImVec2(catX + 12.0f * k, ay + (catH - ts.y) * 0.5f), act ? cText : cDim, t, false, fs);
 	}
 
 	// painel de opcoes (lista rolavel)
 	r->drawRect(ImVec2(panX, top), ImVec2(panX + panW, bot), cPanel, true);
-	r->drawText(ImVec2(panX + pad, top + 4.0f * k), cBlue, CatTitle(g_cat), false, fsS);
+	r->drawText(ImVec2(panX + pad, top + 4.0f * k), cBlue, SkinSlots::kUiCategories[g_cat].title, false, fsS);
 	r->drawRect(ImVec2(panX, listTop - 2.0f * k), ImVec2(panX + panW, listTop - 1.0f * k), cLine, true);
 
 	r->pushClipRect(ImVec2(panX, listTop), ImVec2(panX + panW, listBot), true);
-	if (inCorp)
-	{
-		const std::string shown = ShownCorp();
-		const int usedRow = CorpRow(shown);
-		const bool sending = !g_corpWant.empty();
-		for (int i = 0; i < nRows; ++i)
-		{
-			const float ry = listTop + i * rowH - g_scrollList;
-			if (ry + rowH < listTop || ry > listBot) continue;
-			const bool used = (i == usedRow);
-			if (used)
-			{
-				r->drawRect(ImVec2(panX, ry), ImVec2(panX + panW, ry + rowH), sending ? cAmberBg : cBlueBg, true);
-				r->drawRect(ImVec2(panX, ry), ImVec2(panX + 3.0f * k, ry + rowH), sending ? cAmber : cBlue, true);
-			}
-			else if (i & 1) r->drawRect(ImVec2(panX, ry), ImVec2(panX + panW, ry + rowH), ImColor(255, 255, 255, 8), true);
-			const std::string lbl = (i == 0) ? std::string("(sem corp)") : g_mCorps[(size_t)i - 1];
-			r->drawText(ImVec2(panX + pad + 4.0f * k, ry + (rowH - fs) * 0.5f), cText, lbl, false, fs);
-			const std::string st = used ? (sending ? "ENVIANDO..." : "USADO ATUALMENTE") : "";
-			if (!st.empty())
-			{
-				const ImVec2 ts = r->calculateTextSize(st, fsS);
-				r->drawText(ImVec2(panX + panW - pad - ts.x, ry + (rowH - ts.y) * 0.5f), sending ? cAmber : cBlue, st, false, fsS);
-			}
-		}
-	}
-	else for (int i = 0; i < nRows; ++i)
+	for (int i = 0; i < nRows; ++i)
 	{
 		const float ry = listTop + i * rowH - g_scrollList;
 		if (ry + rowH < listTop || ry > listBot) continue;
@@ -1261,17 +1181,10 @@ void Provador::draw(ImGuiRenderer* r)
 		std::string vt = "VARIANTES";
 		if (selU && selU->varMod > 0 && !selU->variants.empty()) vt = "ROSTOS DO TOM " + std::to_string(selU->variants.front() / selU->varMod) + " (cor do corpo)";
 		else if (isToneRow) vt = "TOM DE PELE (corpo e rosto)";
-		if (inCorp) vt = "CORPORAÇÃO";
 		r->drawText(ImVec2(panX + pad, varTitleY + 3.0f * k), cBlue, vt, false, fsS);
 	}
 	r->pushClipRect(ImVec2(panX, varTop), ImVec2(panX + panW, varBot), true);
-	if (inCorp)
-	{
-		r->drawText(ImVec2(panX + pad, varTop + 6.0f * k), cDim, "Toque numa corporação para vestir o uniforme.", false, fsS);
-		r->drawText(ImVec2(panX + pad, varTop + 6.0f * k + fsS * 1.6f), cDim, "A troca é salva no servidor na hora", false, fsS);
-		r->drawText(ImVec2(panX + pad, varTop + 6.0f * k + fsS * 3.2f), cDim, "(sem APLICAR) e todos veem.", false, fsS);
-	}
-	else if (!selU || !selU->hasMaterial)
+	if (!selU || !selU->hasMaterial)
 		r->drawText(ImVec2(panX + pad, varTop + 6.0f * k), cDim, selU ? "Item indisponível no modelo" : "Escolha um item acima", false, fsS);
 	else if (nVars == 0)
 		r->drawText(ImVec2(panX + pad, varTop + 6.0f * k), cDim, "Sem variantes no pack (use LIGAR/DESLIGAR)", false, fsS);
@@ -1318,7 +1231,7 @@ void Provador::draw(ImGuiRenderer* r)
 	else
 	{
 		r->pushClipRect(ImVec2(cx0, rowBY), ImVec2(prevA.x - gap, rowBY + rowBH), true);
-		r->drawText(ImVec2(cx0 + pad, rowBY + (rowBH - fs) * 0.5f), cText, inCorp ? ("CORP: " + (ShownCorp().empty() ? std::string("nenhuma") : ShownCorp())) : InfoText(selU, g_sel), false, fs);
+		r->drawText(ImVec2(cx0 + pad, rowBY + (rowBH - fs) * 0.5f), cText, InfoText(selU, g_sel), false, fs);
 		r->popClipRect();
 		button(prevA, prevB, "<", canStep && !busy, false, 16.0f * k);
 		button(nextA, nextB, ">", canStep && !busy, false, 16.0f * k);

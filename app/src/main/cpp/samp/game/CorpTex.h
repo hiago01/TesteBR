@@ -69,6 +69,7 @@ bool GetLocalBase(Base& out);               // espelho do SEU visual (se o servi
 void PreviewLocalBase(const Base& b);       // previa SO no seu ator (nada vai ao servidor)
 bool SendLocalBase(const Base& b);          // "/lookx base ..." ao servidor (autoridade; ele devolve o RPC 231). false = sem conexao
 int  FemCount(int kind, int a);             // kind 0 rostos do tom a | 1 cores do estilo a | 2 bota/chinelo | 3 calca | 4 camisa: variantes da pasta a
+int  MaleCount(int kind, int a);             // 271 (masculino): kind 0 rostos do tom a (1..6) | 1 cores do estilo a (1..4); mesmos limites do servidor
 int  FemExtraCount(int k);                  // itens da categoria k (0..11) do config.lua
 const char* FemExtraName(int k, int i);     // nome do item i (1..n) no config.lua
 std::vector<std::string> FemCorps();        // corps da policial (banco texdb/skins 272/corp/)

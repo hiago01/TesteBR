@@ -1222,6 +1222,7 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
             for (const LookSlots::Op& op : ops) {
                 RwTexture* t = op.kind == LookSlots::kHide ? hideTex : op.kind == LookSlots::kPack ? GetSlotPackTex(op.rel) : GetSlotOrigTex(op.mat);
                 if (model == kCorpModel && op.mat.find("underwear") != std::string::npos) continue;   // 271: sem roupa intima
+                if (model == kCorpModel && over.find(op.mat) != over.end()) continue;               // 271: a BASE (tom/rosto/cabelo da tela de personalizacao) vence os slots antigos do /skin7
                 if (!t) { if (op.kind != LookSlots::kOrig) ++nSlotMiss; continue; }
                 over[op.mat] = t; ++nSlot;
             }
@@ -1868,6 +1869,15 @@ int FemCount(int kind, int a)
         case 2: return FemBaseN("boot", a) + FemBrandN("boot", a);          // + variantes de marca (louisvuitton/versace)
         case 3: return FemBaseN("pants", a) + FemBrandN("pants", a);
         case 4: return FemBaseN("tshirts", a) + FemBrandN("tshirts", a);
+    }
+    return 0;
+}
+
+int MaleCount(int kind, int a)
+{
+    switch (kind) {
+        case 0: return (a >= 1 && a <= CorpMap::kTones) ? kFaceVariants[a] : 0;
+        case 1: return (a >= 1 && a <= CorpMap::kHairStyles) ? kHairColors[a] : 0;
     }
     return 0;
 }
