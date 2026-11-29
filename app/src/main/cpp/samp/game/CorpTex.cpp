@@ -1065,10 +1065,20 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
     if (!byIndex) FLog("[CORPTEX] AVISO: modelo %d: motor tem %zu materiais, DFF %zu: modo nome (so a corp, sem ocultar/rosto/cabelo/pele)",
                        model, mats.size(), info ? info->materialsList.size() : (size_t)0);
 
+    // Os DFFs femininos (skin9.dff / skin272.dff) usam nomes de textura PROPRIOS ("fbody.*", "fantasy_ftatto_*") para nunca casar por nome com
+    // as texturas/PNGs/banco do masculino ("body.*", "fantasy_tatto_*"). Aqui o nome volta ao canonico so para as tabelas internas
+    // (cobertura, tatuagens, rosto...): o resto do codigo continua igual. DFF antigo (sem prefixo) passa sem mudar.
+    const bool femDff = IsFemModel(model);
+    auto canon = [femDff](std::string k) -> std::string {
+        if (!femDff) return k;
+        if (k.compare(0, 6, "fbody.") == 0) return "body." + k.substr(6);
+        if (k.compare(0, 15, "fantasy_ftatto_") == 0) return "fantasy_tatto_" + k.substr(15);
+        return k;
+    };
     std::vector<std::string> keys(mats.size());
     for (size_t i = 0; i < mats.size(); ++i) {
-        if (byIndex) keys[i] = SkinImg::Lower(info->materialsList[i].texture);
-        else if (mats[i] && mats[i]->texture) keys[i] = SkinImg::Lower(std::string(mats[i]->texture->name, strnlen(mats[i]->texture->name, 32)));
+        if (byIndex) keys[i] = canon(SkinImg::Lower(info->materialsList[i].texture));
+        else if (mats[i] && mats[i]->texture) keys[i] = canon(SkinImg::Lower(std::string(mats[i]->texture->name, strnlen(mats[i]->texture->name, 32))));
     }
 
     RwTexture* hideTex = byIndex ? GetHiddenTex() : nullptr;      // transparente PROPRIA (nunca o male01 do jogo)
