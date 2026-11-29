@@ -1349,24 +1349,30 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
             if (it != over.end() && it->second == hideTex) continue;
             over[k] = hideTex; ++nHidden;
         }
-        // sobrancelhas FEMININAS proprias (banco: 9/eyebrown/N, mais finas). Banco antigo sem elas: cai na masculina do mesmo numero.
+        // EXCLUSIVIDADE FEMININA: toda textura extra (sobrancelha, maquiagem, brinco, relogio, mascara, mochila, tatuagem) vem da pasta 9/
+        // do banco. O config.lua aponta alguns itens para pastas do masculino (tattoo/, mask/, backpack/, clock/, eyebrown/): aqui eles
+        // viram 9/<mesma pasta> primeiro. So se o banco instalado for antigo (sem a copia 9/) cai na masculina, para nao sumir o item.
+        std::string femSrc;
         auto PBrow = [&](const std::string& rel) -> RwTexture* {
-            if (RwTexture* t = P(rel)) return t;
-            return rel.compare(0, 2, "9/") == 0 ? P(rel.substr(2)) : nullptr;
+            const std::string fem = rel.compare(0, 2, "9/") == 0 ? rel : "9/" + rel;
+            const std::string mas = fem.substr(2);
+            const bool okFem = SkinTexDb::Ready() && SkinTexDb::Has(DbKey(fem));
+            femSrc += (okFem ? " " : " MASC:") + (okFem ? fem : mas);       // vai para o log: prova de onde veio cada extra
+            return P(okFem ? fem : mas);
         };
         RwTexture* tBrow = PBrow("9/eyebrown/1");
         // ---- extras do config.lua (so modelos femininos): sobrancelha, maquiagem, acessorios e tatuagens ----
         auto exItem = [&](int k) -> const FemExtraItem* { const int v = look.ex[k]; return (v >= 1 && v <= kFemEx[k].n) ? &kFemEx[k].it[v - 1] : nullptr; };
         auto splitCsv = [](const char* q) { std::vector<std::string> o; while (*q) { const char* e = std::strchr(q, ','); o.emplace_back(e ? std::string(q, (size_t)(e - q)) : std::string(q)); if (!e) break; q = e + 1; } return o; };
         if (const FemExtraItem* it = exItem(0)) if (RwTexture* t = PBrow(it->rel)) tBrow = t;                              // sobrancelha escolhida (body.eyebrown1)
-        if (const FemExtraItem* it = exItem(1)) if (RwTexture* t = P(it->rel)) { over["body.makeup1"] = t; ++nApp; }   // maquiagem sobre o rosto 1 (body.makeup1)
-        for (int k = 2; k <= 5; ++k) if (const FemExtraItem* it = exItem(k)) if (RwTexture* t = P(it->rel))           // brinco, relogio, mascara, mochila
+        if (const FemExtraItem* it = exItem(1)) if (RwTexture* t = PBrow(it->rel)) { over["body.makeup1"] = t; ++nApp; }   // maquiagem sobre o rosto 1 (body.makeup1)
+        for (int k = 2; k <= 5; ++k) if (const FemExtraItem* it = exItem(k)) if (RwTexture* t = PBrow(it->rel))           // brinco, relogio, mascara, mochila
             for (const std::string& m : splitCsv(it->mats)) if (!m.empty()) { over[m] = t; ++nApp; }
         if (!cop) for (int k = 6; k < kFemExN; ++k) if (const FemExtraItem* it = exItem(k)) {                          // tatuagens (notApply: roupa que cobre)
             bool blocked = false;
             for (const std::string& n : splitCsv(it->na)) { auto f = over.find(n); if (f != over.end() && f->second != hideTex) blocked = true; }
             if (blocked) continue;
-            if (RwTexture* t = P(it->rel)) for (const std::string& m : splitCsv(it->mats)) if (!m.empty()) { over[m] = t; ++nApp; }
+            if (RwTexture* t = PBrow(it->rel)) for (const std::string& m : splitCsv(it->mats)) if (!m.empty()) { over[m] = t; ++nApp; }
         }
         auto starts = [](const std::string& k, const char* q) { return k.compare(0, std::strlen(q), q) == 0; };
         int nF = 0;
@@ -1390,6 +1396,7 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
             if (t) { over[k] = t; ++nF; }
             else { if (starts(k, "body.torso") || starts(k, "body.leg") || k == "body.head1") FLog("[CORPTEX] AVISO: textura de '%s' nao encontrada no banco: oculto", k.c_str()); over[k] = hideTex; ++nF; ++nHidden; }
         }
+        FLog("[CORPTEX] FEM texturas: cabeca=9/heads/%s/%d corpo=9/torso|leg|feet/%s extras:%s", tn.c_str(), face, tn.c_str(), femSrc.empty() ? " (nenhum)" : femSrc.c_str());
         FLog("[CORPTEX] jogador %d modelo %d (feminino): tom %d rosto %d cabelo %d/%d bota %d/%d calca %d/%d camisa %d/%d: %d material(is)",
              (int)id, model, tone, face, hs, hc, (int)look.bootSet, (int)look.bootVar, (int)look.pantsSet, (int)look.pantsVar, (int)look.shirtSet, (int)look.shirtVar, nF);
     }
