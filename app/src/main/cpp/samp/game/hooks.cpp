@@ -2153,6 +2153,27 @@ void InstallSortLodsFix()
 	FLog("[CRASHFIX] sortLODs (LOD sem ArrayState): hook %s", h ? "OK" : "ERRO (o crash em emu_ArraysGetID continua)");
 }
 
+/* =============================================================================== */
+// SetHierarchyForSkinAtomic (libGTASA 0x45ba4c, callback de RpClumpForAllAtomics em CClumpModelInfo::CreateInstance).
+// Original: com 'data' (a hierarquia HAnim do clone) liga a hierarquia ao PRIMEIRO atomic e devolve NULL, o que PARA a iteracao:
+// um skin.dff com 2+ atomics skinned (corpo + geometria extra dos cabelos, ver DffSplit) deixava os demais SEM hierarquia e o jogo
+// nao os desenhava (cabelo novo invisivel). Aqui: liga a mesma hierarquia a TODO atomic com skin e continua. Sem 'data' (SetClump,
+// que ja percorre todos pelo frame) chama o original. Clump com 1 atomic: comportamento identico ao original.
+static RpAtomic* (*SetHierarchyForSkinAtomic_orig)(RpAtomic*, void*) = nullptr;
+static RpAtomic* SetHierarchyForSkinAtomic_hook(RpAtomic* atomic, void* data)
+{
+	if (!data) return SetHierarchyForSkinAtomic_orig ? SetHierarchyForSkinAtomic_orig(atomic, data) : atomic;
+	if (atomic && RpAtomicGetGeometry(atomic) && RpSkinGeometryGetSkin(RpAtomicGetGeometry(atomic)))
+		RpSkinAtomicSetHAnimHierarchy(atomic, (RpHAnimHierarchy*)data);
+	return atomic;     // continua: o original devolvia NULL (parava no 1o atomic)
+}
+void InstallSkinHierarchyFix()
+{
+	static bool done = false; if (done) return; done = true;
+	void* h = shadowhook_hook_func_addr((void*)(g_libGTASA + 0x45ba4c), (void*)&SetHierarchyForSkinAtomic_hook, (void**)&SetHierarchyForSkinAtomic_orig);
+	FLog("[CRASHFIX] SetHierarchyForSkinAtomic (hierarquia em todos os atomics skinned): hook %s", h ? "OK" : "ERRO (cabelo da 2a geometria continua invisivel)");
+}
+
 void InstallCrashFixHooks()
 {
 	// some crashfixes
@@ -3938,6 +3959,7 @@ void TestPlayerClothesDesc()
 #include <GLES2/gl2.h>   // If using OpenGL ES 2.0 or 3.0
 void SetUpGLHooks();
 void InstallSortLodsFix();
+void InstallSkinHierarchyFix();
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // ARM64: portes dos hooks "anti-nulo" que eram InstallPLT em offsets de 32 bits. Instalados por SIMBOLO (inline hook no inicio da
@@ -3981,6 +4003,7 @@ namespace Arm64Guards
 void InstallHooks()
 {
 InstallSortLodsFix();
+InstallSkinHierarchyFix();     // hierarquia HAnim em todos os atomics skinned do clone (cabelo novo no skin.dff de 2 geometrias)
 if (Diag::On("dff")) CustomSkinStream::Install();
 CHook::InlineHook(
     "_Z25HandleTextureEnhancementsP8RwRaster",

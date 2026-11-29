@@ -12,3 +12,8 @@ RpSkin* RpSkinGeometryGetSkin(RpGeometry* geometry) {
 RpHAnimHierarchy* RpSkinAtomicGetHAnimHierarchy(const RpAtomic* atomic) {
     return CHook::CallFunction<RpHAnimHierarchy*>(g_libGTASA + 0x25DE8C, atomic);
 }
+
+// libGTASA 2.10 arm64: RpSkinAtomicSetHAnimHierarchy (conferido no desassembly: str x1,[x0,skinAtomicOffset])
+void RpSkinAtomicSetHAnimHierarchy(RpAtomic* atomic, RpHAnimHierarchy* hier) {
+    CHook::CallFunction<void>(g_libGTASA + 0x25DE78, atomic, hier);
+}

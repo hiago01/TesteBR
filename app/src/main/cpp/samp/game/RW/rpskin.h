@@ -69,3 +69,4 @@ typedef enum RpSkinType RpSkinType;
 
 RpSkin* RpSkinGeometryGetSkin(RpGeometry* geometry);
 RpHAnimHierarchy* RpSkinAtomicGetHAnimHierarchy(const RpAtomic* atomic);
+void RpSkinAtomicSetHAnimHierarchy(RpAtomic* atomic, RpHAnimHierarchy* hier);
