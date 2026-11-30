@@ -1176,7 +1176,13 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
     // As skins FEMININAS (9/272) NAO podem passar por aqui: antes ele gravava o rosto/pele masculinos em body.head1/torso/leg/feet em `over`
     // e o ramo feminino (mais abaixo) PULA tudo que ja esta em `over`, entao as texturas 9/heads, 9/torso, 9/leg e 9/feet nunca eram usadas
     // (rosto masculino com couro, corpo masculino e, no tom 5 rosto 6, a variante transparente do masculino = cabeca sem rosto).
-    if (byIndex && !IsFemModel(model) && (look.tone || look.hairStyle)) {
+    // CORRECAO (cabeca sumia na PREVIA do /provador do 7): a base masculina (RPC 231, compartilhada com o 271) pode estar ativa (tom/rosto
+    // salvos antes). Ela poe a textura do rosto so em body.head1 e OCULTA body.head2..5; com os slots suspensos na previa (abaixo) ninguem
+    // devolvia a cabeca que a previa mostra (head2..5 do molde) = cabeca invisivel ate APLICAR. Na previa do 7 o molde manda no corpo/rosto
+    // (o 271 usa a base na propria previa, entao nao entra nesta regra).
+    const bool previewSuspend = s_localPreview.load() && pNetGame && pNetGame->GetPlayerPool() && id == pNetGame->GetPlayerPool()->GetLocalPlayerID();
+    const bool skipBaseForMoldPreview = previewSuspend && model != kCorpModel;
+    if (byIndex && !IsFemModel(model) && !skipBaseForMoldPreview && (look.tone || look.hairStyle)) {
         if (look.tone) {
             const std::string t = std::to_string(look.tone);
             // FORMATO da cabeca: head1..head5 sao 5 malhas (so uma aparece). A base so guarda tom/rosto (textura), entao o formato vem do slot
@@ -1214,7 +1220,7 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
                 } else if (hideTex) { over[key] = hideTex; ++nHidden; }
             }
         }
-    } else if (!byIndex && !IsFemModel(model) && (look.tone || look.hairStyle)) {
+    } else if (!byIndex && !IsFemModel(model) && !skipBaseForMoldPreview && (look.tone || look.hairStyle)) {
         FLog("[CORPTEX] AVISO: rosto/pele/cabelo exigem o modo indice (contagem de materiais igual ao DFF)");
     }
     // CABELOS 7..14 REMOVIDOS (masculino 7/271): fantasy_m_hair7..14 sempre ocultos (hair1..4 seguem normais); o slot (RPC 232) tambem vira oculto no LookSlots::Plan
@@ -1224,7 +1230,6 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
     // 3) slots do /skin7 (RPC 232): valem POR CIMA da base. Oculto = male01; variante = pack/<pasta>/<n>.png; original = textures/<Nome>.png
     // Prévia do /provador ativa no JOGADOR LOCAL: os slots do servidor NÃO são aplicados por cima (senão a variante já salva
     // ganharia da prévia, que vive no molde). Ao confirmar/cancelar a flag cai e o ped é refeito com o snapshot do servidor.
-    const bool previewSuspend = s_localPreview.load() && pNetGame && pNetGame->GetPlayerPool() && id == pNetGame->GetPlayerPool()->GetLocalPlayerID();
     int nSlot = 0, nSlotMiss = 0;
     // skins FEMININAS (9/272) nunca usam os slots do /skin7: a tabela de slots e MASCULINA (skin_torso/leg/feet = peles masculinas) e,
     // se um snapshot chegasse, as peles masculinas iam para `over` ANTES do bloco feminino e ganhavam das peles 9/torso|leg|feet.

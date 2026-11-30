@@ -21,3 +21,12 @@ NAO TESTADO NO JOGO nem compilado no Android (sem NDK aqui). Conferido: chaves/p
 de SkinSlots/LookSlots (hair1..4 normais, hair7+ sempre ocultos, padrao com hair1, variante 353 -> heads/3/53).
 Os testes antigos em testes/host_test_hair5.cpp e haircloth/hairphysics falam de cabelo e podem falhar: sao so de PC, nao entram no jogo.
 Se der erro de compilacao, me mande o log.
+
+--------------------------------------------------------------------------------
+CORRECAO 30/11 13h - CABECA SUMINDO NA PREVIA DO /PROVADOR (skin 7)
+Causa provavel (pelo video: a cabeca some em toda PREVIA e volta ao APLICAR): a base masculina (RPC 231, compartilhada com o 271) estava
+ativa; ela poe o rosto so em body.head1 e OCULTA body.head2..5, e na previa os slots do servidor sao suspensos (a previa vive no molde),
+entao nada devolvia a cabeca mostrada pela previa. Em CorpTex.cpp (BuildEntry) a base masculina agora e ignorada na previa do 7
+(skipBaseForMoldPreview); o 271 nao muda (ele usa a base na propria previa).
+Se a cabeca AINDA sumir na previa, me mande o samp_log.txt (linhas [CORPTEX]) logo depois de tocar em um rosto.
+O banco novo (rosto-sem-corte-banco-cliente.zip, versao 2) usa as texturas ORIGINAIS de antes do couro preto: sem manchas.
