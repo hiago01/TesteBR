@@ -1,0 +1,23 @@
+SO hair1-4 (hair7-14 removidos) + ROSTO COM CORTE (1) / SEM CORTE (2) - CLIENTE (feito em cima do seu Source30-11)
+
+1) CABELOS hair1..hair4 CONTINUAM (os unicos). hair7..hair14 REMOVIDOS (masculino 7 e 271)
+   - /provador do 7: categoria CABELO so com hair1, hair2, hair3 e hair4. /provador do 271: CABELO com os estilos 1..4 (como estava).
+   - hair7..14 ficam sempre ocultos, inclusive de quem ja tinha salvo um deles (nao precisa limpar nada):
+     LookSlots::Plan forca "oculto" nesses slots e os materiais fantasy_m_hair7..14 sao ocultados. O padrao de jogador novo volta a ter hair1.
+   - O feminino (9/272) NAO foi mexido.
+2) CORTE DO ROSTO
+   - Em PELE E ROSTO (271) e ROSTO (7) aparecem os botoes "1 COM CORTE" (rosto original) e "2 SEM CORTE" (couro na cor da pele).
+   - Vale para todos os 6 tons e todos os rostos; trocar o tom ou o rosto mantem o modo. O sem corte e o rosto N+50 (heads_<tom>_<50+N>).
+
+Arquivos (extraia na raiz do projeto, sobrescrevendo):
+  app/src/main/cpp/samp/game/SkinSlots.h  CustomSkin.cpp  CorpTex.cpp  LookSlots.h
+  app/src/main/cpp/samp/gui/samp_widgets/provador.cpp
+Todos partiram dos SEUS arquivos de Source30-11 (nada do que voce mudou depois do dia 22 foi sobrescrito por versao antiga).
+
+Precisa junto de: rosto-sem-corte-banco-cliente.zip (o mesmo que ja mandei: 46 texturas no texdb/skins, sem IMG novo)
+e hair7-14-removidos-servidor.zip. Sem o banco o botao "2 SEM CORTE" fica sem rostos.
+
+NAO TESTADO NO JOGO nem compilado no Android (sem NDK aqui). Conferido: chaves/parenteses balanceados e um teste no PC das funcoes
+de SkinSlots/LookSlots (hair1..4 normais, hair7+ sempre ocultos, padrao com hair1, variante 353 -> heads/3/53).
+Os testes antigos em testes/host_test_hair5.cpp e haircloth/hairphysics falam de cabelo e podem falhar: sao so de PC, nao entram no jogo.
+Se der erro de compilacao, me mande o log.

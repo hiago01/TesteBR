@@ -72,7 +72,7 @@ namespace
 	bool                 g_toastErr   = false;
 	int64_t              g_toastUntil = 0;
 
-	enum Kind { K_NONE = 0, K_CAT, K_ROW, K_VAR, K_PREV, K_NEXT, K_TOGGLE, K_APPLY, K_CANCEL, K_BACK, K_PREPARE, K_EXIT_SAVE, K_EXIT_DISCARD, K_EXIT_STAY };
+	enum Kind { K_NONE = 0, K_CAT, K_ROW, K_VAR, K_PREV, K_NEXT, K_TOGGLE, K_APPLY, K_CANCEL, K_BACK, K_PREPARE, K_CUT1, K_CUT2, K_EXIT_SAVE, K_EXIT_DISCARD, K_EXIT_STAY };
 
 	struct Hit { int kind = K_NONE; int idx = -1; };
 
@@ -143,13 +143,16 @@ namespace
 	bool IsToneSlotName(const char* name) { return std::strcmp(name, "skin_torso") == 0; }
 
 	// rotulo da variante: rosto mostra so o rosto (o tom vem do corpo); demais = o proprio numero
-	int VarLabel(const SlotState* u, int v) { return (u && u->varMod > 0) ? v % u->varMod : v; }
+	// rosto sem corte (51..) mostra o mesmo numero do rosto com corte (o modo aparece nos botoes 1 COM CORTE / 2 SEM CORTE)
+	int VarLabel(const SlotState* u, int v) { return (u && u->varMod > 0) ? SkinSlots::FaceBase(v % u->varMod) : v; }
+	// o rosto da variante `v` (slot de rosto) esta no modo SEM corte?
+	bool VarBald(const SlotState* u, int v) { return u && u->varMod > 0 && v >= 0 && SkinSlots::FaceIsBald(v % u->varMod); }
 
 	void RebuildCategory()
 	{
 		g_catSlots.clear();
 		for (int k = 0; k < SkinSlots::kCount; ++k)
-			if (SkinSlots::UiCategoryOf(SlotAt(k).name) == g_cat && !IsToneHelper(SlotAt(k).name)) g_catSlots.push_back(k);
+			if (SkinSlots::UiCategoryOf(SlotAt(k).name) == g_cat && !IsToneHelper(SlotAt(k).name) && !SkinSlots::IsHairName(SlotAt(k).name)) g_catSlots.push_back(k);
 	}
 
 	// Selecao inicial da categoria: o slot que ja esta visivel (estado real) ou o primeiro que existe no DFF.
@@ -198,7 +201,7 @@ namespace
 		switch (u->state)
 		{
 			case kEquipped:
-				if (u->varMod > 0) s += "  -  USADO ATUALMENTE, rosto " + std::to_string(u->variant % u->varMod) + " (tom " + std::to_string(u->variant / u->varMod) + ")";
+				if (u->varMod > 0) s += "  -  USADO ATUALMENTE, rosto " + std::to_string(VarLabel(u, u->variant)) + (VarBald(u, u->variant) ? " SEM corte" : " com corte") + " (tom " + std::to_string(u->variant / u->varMod) + ")";
 				else               s += "  -  USADO ATUALMENTE, variante " + std::to_string(u->variant);
 				break;
 			case kDisabled: s += "  -  desligado"; break;
@@ -206,7 +209,7 @@ namespace
 			default:        s += u->variants.empty() ? "  -  sem variantes no pack" : "  -  padrão, nada equipado (" + std::to_string(u->variants.size()) + " variantes)"; break;
 		}
 		if (u->previewed) s += "  -  PRÉVIA";
-		else if (u->srvKnown) s += std::string("  -  servidor: ") + ProvadorModel::SrvWord(ProvadorModel::Srv{true, (uint8_t)u->srvEst, (uint16_t)u->srvVar}) + (u->srvEst == 2 ? " " + std::to_string(u->varMod > 0 ? u->srvVar % u->varMod : u->srvVar) : std::string());
+		else if (u->srvKnown) s += std::string("  -  servidor: ") + ProvadorModel::SrvWord(ProvadorModel::Srv{true, (uint8_t)u->srvEst, (uint16_t)u->srvVar}) + (u->srvEst == 2 ? " " + std::to_string(VarLabel(u, u->srvVar)) + (VarBald(u, u->srvVar) ? " sem corte" : "") : std::string());
 		return s;
 	}
 }
@@ -233,6 +236,7 @@ namespace
 	                               {"MAQUIAGEM", FK_MAKEUP}, {"SOBRANCELHA", FK_BROW}, {"ACESSÓRIOS", FK_ACC}, {"TATUAGEM", FK_TAT} };
 	const FemCat kFemCats272[] = { {"PELE E ROSTO", FK_FACE}, {"CABELO", FK_HAIR}, {"MAQUIAGEM", FK_MAKEUP}, {"SOBRANCELHA", FK_BROW}, {"CORP", FK_CORP} };
 	// 271 (policial masculino): tela propria, SO o que o modelo tem: tom de pele + rosto, cabelo (estilos 1..4) e corp. Sem roupas/acessorios/mochila do 7.
+	// 271: PELE E ROSTO (com 1 COM CORTE / 2 SEM CORTE), CABELO (estilos 1..4) e CORP
 	const FemCat kFemCats271[] = { {"PELE E ROSTO", FK_FACE}, {"CABELO", FK_HAIR}, {"CORP", FK_CORP} };
 	int            FemCatCount() { return g_fModel == 272 ? 5 : g_fModel == 271 ? 3 : 9; }
 	// categoria de extras (CorpTex::Base::ex) de uma linha: acessorios 2..5 (brinco, relogio, mascara, mochila) | tatuagens 6..11 (peito, costas, braco E/D, perna E/D)
@@ -310,7 +314,8 @@ namespace
 		const CorpTex::Base& b = g_fWork;
 		switch (kind)
 		{
-			case FK_FACE: return b.face;        case FK_HAIR: return b.hairColor;  case FK_SHIRT: return b.shirtVar;
+			case FK_FACE: return g_fModel == 271 ? SkinSlots::FaceBase(b.face) : b.face;   // 271: rosto sem corte (51..) mostra o mesmo numero
+			case FK_HAIR: return b.hairColor;  case FK_SHIRT: return b.shirtVar;
 			case FK_PANTS: return b.pantsVar;   case FK_BOOT: return b.bootVar;
 			case FK_ACC: case FK_TAT: return g_fRow > 0 ? b.ex[FemExK(kind, g_fRow)] : 0;
 			default: return 0;
@@ -325,7 +330,14 @@ namespace
 		auto clampVar = [&](int cnt, uint8_t cur) -> uint8_t { return row ? (uint8_t)std::clamp<int>(cur ? cur : 1, 1, std::max(cnt, 1)) : (uint8_t)0; };
 		switch (kind)
 		{
-			case FK_FACE:  b.tone = (uint8_t)row; b.face = clampVar(FemGridCount(kind, row), b.face); break;
+			case FK_FACE:
+			{   // 271: troca de tom mantem o modo com/sem corte (face > 50 = sem corte)
+				const int off = (g_fModel == 271 && b.face > SkinSlots::kBaldOff) ? SkinSlots::kBaldOff : 0;
+				b.tone = (uint8_t)row;
+				b.face = clampVar(FemGridCount(kind, row), (uint8_t)(b.face - off));
+				if (b.face) b.face = (uint8_t)(b.face + off);
+				break;
+			}
 			case FK_HAIR:  b.hairStyle = (uint8_t)row; b.hairColor = clampVar(FemGridCount(kind, row), b.hairColor); break;
 			case FK_SHIRT: b.shirtSet = (uint8_t)row; b.shirtVar = row ? 1 : 0; break;
 			case FK_PANTS: b.pantsSet = (uint8_t)row; b.pantsVar = row ? 1 : 0; break;
@@ -345,7 +357,7 @@ namespace
 		CorpTex::Base& b = g_fWork;
 		switch (kind)
 		{
-			case FK_FACE:  b.tone = (uint8_t)row; b.face = (uint8_t)var; break;
+			case FK_FACE:  b.tone = (uint8_t)row; b.face = (uint8_t)(var + ((g_fModel == 271 && b.face > SkinSlots::kBaldOff) ? SkinSlots::kBaldOff : 0)); break;
 			case FK_HAIR:  b.hairStyle = (uint8_t)row; b.hairColor = (uint8_t)var; break;
 			case FK_SHIRT: b.shirtSet = (uint8_t)row; b.shirtVar = (uint8_t)var; break;
 			case FK_PANTS: b.pantsSet = (uint8_t)row; b.pantsVar = (uint8_t)var; break;
@@ -395,6 +407,10 @@ namespace
 		const ImVec2 apA(cx0, rowCY), apB(cx0 + cbw, rowCY + rowCH), caA(apB.x + gap, rowCY), caB(caA.x + cbw, rowCY + rowCH), bkA(caB.x + gap, rowCY), bkB(cx1, rowCY + rowCH);
 
 		const FemKind kind = FemCatAt(g_fCat).kind;
+		const bool cutUi = g_fModel == 271 && kind == FK_FACE && g_fRow > 0 && g_fWork.tone > 0;       // 1 COM CORTE / 2 SEM CORTE
+		const bool cutBald = g_fWork.face > SkinSlots::kBaldOff;
+		const float cutW = (panW - 2.0f * pad - 4.0f * k) * 0.5f, cutY0 = listBot + 3.0f * k, cutY1 = varTop - 1.0f * k;
+		const ImVec2 cut1A(panX + pad, cutY0), cut1B(cut1A.x + cutW, cutY1), cut2A(cut1B.x + 4.0f * k, cutY0), cut2B(cut2A.x + cutW, cutY1);
 		const std::vector<FemRow> rows = FemRows(kind);
 		const int nRows = (int)rows.size();
 		const int nVars = FemGridCount(kind, g_fRow);
@@ -424,6 +440,8 @@ namespace
 			if (inBox(x, y, bkA, bkB)) { h.kind = K_BACK; return h; }
 			if (inBox(x, y, apA, apB)) { h.kind = K_APPLY; return h; }
 			if (inBox(x, y, caA, caB)) { h.kind = K_CANCEL; return h; }
+			if (cutUi && inBox(x, y, cut1A, cut1B)) { h.kind = K_CUT1; return h; }
+			if (cutUi && inBox(x, y, cut2A, cut2B)) { h.kind = K_CUT2; return h; }
 			if (inRect(x, y, catX, top, catX + catW, top + FemCatCount() * (catH + catGap)))
 			{
 				const int i = (int)((y - top) / (catH + catGap));
@@ -481,6 +499,17 @@ namespace
 					if (h.idx < 0 || h.idx >= nVars || g_fRow <= 0) break;
 					FemSetVar(kind, g_fRow, h.idx + 1);
 					break;
+				case K_CUT1:
+				case K_CUT2:
+				{   // 271: 1 = COM corte (rosto original), 2 = SEM corte (rosto + 50); mesmo tom e mesmo rosto
+					if (!cutUi) break;
+					const bool want = (h.kind == K_CUT2);
+					int f = SkinSlots::FaceBase(g_fWork.face);
+					if (f < 1) f = 1;
+					g_fWork.face = (uint8_t)(f + (want ? SkinSlots::kBaldOff : 0));
+					FemPreview();
+					break;
+				}
 				case K_APPLY:
 					if (!pending) break;
 					if (!CorpTex::SendLocalBase(g_fWork)) { Toast("Sem conexão com o servidor: não foi possível aplicar", true); break; }
@@ -577,7 +606,19 @@ namespace
 		r->popClipRect();
 
 		r->drawRect(ImVec2(panX, listBot + 2.0f * k), ImVec2(panX + panW, listBot + 3.0f * k), cLine, true);
-		r->drawText(ImVec2(panX + pad, listBot + 6.0f * k), cBlue, nVars ? "VARIANTES" : "SEM VARIANTES", false, fsS);
+		if (cutUi)
+		{   // 1 COM CORTE / 2 SEM CORTE (amarelo = previa ainda nao salva)
+			const ImColor on = pending ? cAmberBg : cBlueBg, onLine = pending ? cAmber : cBlue;
+			auto cutBtn = [&](const ImVec2& a, const ImVec2& b, const char* txt, bool act) {
+				r->drawRect(a, b, act ? on : cPanel2, true);
+				r->drawRect(a, b, act ? onLine : cLine, false);
+				const ImVec2 ts = r->calculateTextSize(txt, fsS);
+				r->drawText(ImVec2((a.x + b.x - ts.x) * 0.5f, (a.y + b.y - ts.y) * 0.5f), act ? cText : cDim, txt, false, fsS);
+			};
+			cutBtn(cut1A, cut1B, "1 COM CORTE", !cutBald);
+			cutBtn(cut2A, cut2B, "2 SEM CORTE", cutBald);
+		}
+		else r->drawText(ImVec2(panX + pad, listBot + 6.0f * k), cBlue, nVars ? "VARIANTES" : "SEM VARIANTES", false, fsS);
 		const int curVar = FemCurVar(kind);
 		r->pushClipRect(ImVec2(panX, varTop), ImVec2(panX + panW, varBot), true);
 		for (int i = 0; i < nVars; ++i)
@@ -896,6 +937,13 @@ void Provador::draw(ImGuiRenderer* r)
 	const ImVec2 bkA(caB.x + gap, rowCY),         bkB(cx1, rowCY + rowCH);
 	const ImVec2 prepA(cx0, rowBY),               prepB(cx1, rowBY + rowBH);
 
+	// 1 COM CORTE / 2 SEM CORTE: so no slot de rosto (varMod > 0); ocupam a faixa do titulo da grade de variantes
+	const bool headSel = selU && selU->hasMaterial && selU->varMod > 0;
+	const bool headBald = headSel && !selU->variants.empty() && VarBald(selU, selU->variants.front());
+	const float cutW = (panW - 2.0f * pad - 4.0f * k) * 0.5f, cutY0 = varTitleY - 1.0f * k, cutY1 = varTitleY + titleH - 1.0f * k;
+	const ImVec2 cut1A(panX + pad, cutY0),               cut1B(cut1A.x + cutW, cutY1);
+	const ImVec2 cut2A(cut1B.x + 4.0f * k, cutY0),       cut2B(cut2A.x + cutW, cutY1);
+
 	// pergunta de saida (so desenhada/tocavel com previa nao salva)
 	const float exW = std::min(scr.x * 0.7f, 460.0f * k), exH = 132.0f * k;
 	const float exX0 = (scr.x - exW) * 0.5f, exY0 = (scr.y - exH) * 0.5f;
@@ -932,6 +980,8 @@ void Provador::draw(ImGuiRenderer* r)
 			if (inBox(x, y, prevA, prevB)) { h.kind = K_PREV; return h; }
 			if (inBox(x, y, nextA, nextB)) { h.kind = K_NEXT; return h; }
 			if (inBox(x, y, togA, togB))   { h.kind = K_TOGGLE; return h; }
+			if (headSel && inBox(x, y, cut1A, cut1B)) { h.kind = K_CUT1; return h; }
+			if (headSel && inBox(x, y, cut2A, cut2B)) { h.kind = K_CUT2; return h; }
 		}
 		if (inBox(x, y, apA, apB)) { h.kind = K_APPLY; return h; }
 		if (inBox(x, y, caA, caB)) { h.kind = K_CANCEL; return h; }
@@ -1029,6 +1079,21 @@ void Provador::draw(ImGuiRenderer* r)
 				const int dir = (h.kind == K_NEXT) ? 1 : -1;
 				const int to = (pos < 0) ? (dir > 0 ? 0 : n - 1) : (pos + dir + n) % n;
 				PreviewSlot(g_sel, std::to_string(selU->variants[(size_t)to]));
+				break;
+			}
+			case K_CUT1:
+			case K_CUT2:
+			{
+				if (!headSel || busy) break;
+				if (!ready) { Toast("Skin não instalada: toque em PREPARAR", true); break; }
+				const bool want = (h.kind == K_CUT2);
+				const int cur = selU->variant >= 0 ? selU->variant : (selU->variants.empty() ? -1 : selU->variants.front());
+				if (cur < 0) break;
+				if (want == headBald && selU->state == kEquipped) break;     // ja esta nesse modo
+				int tone = SkinSlots::HeadVarTone(cur), f = SkinSlots::FaceBase(SkinSlots::HeadVarFace(cur));
+				if (tone < 1) tone = 1;
+				if (f < 1) f = 1;
+				PreviewSlot(g_sel, std::to_string(tone * SkinSlots::kHeadVarBase + f + (want ? SkinSlots::kBaldOff : 0)));
 				break;
 			}
 			case K_TOGGLE:
@@ -1179,9 +1244,20 @@ void Provador::draw(ImGuiRenderer* r)
 	r->drawRect(ImVec2(panX, varTitleY - 2.0f * k), ImVec2(panX + panW, varTitleY - 1.0f * k), cLine, true);
 	{
 		std::string vt = "VARIANTES";
-		if (selU && selU->varMod > 0 && !selU->variants.empty()) vt = "ROSTOS DO TOM " + std::to_string(selU->variants.front() / selU->varMod) + " (cor do corpo)";
-		else if (isToneRow) vt = "TOM DE PELE (corpo e rosto)";
-		r->drawText(ImVec2(panX + pad, varTitleY + 3.0f * k), cBlue, vt, false, fsS);
+		if (isToneRow) vt = "TOM DE PELE (corpo e rosto)";
+		if (headSel)
+		{   // botoes 1 COM CORTE / 2 SEM CORTE (o ativo e o do rosto visivel; amarelo = previa ainda nao salva)
+			const ImColor on = selU->previewed ? cAmberBg : cBlueBg, onLine = selU->previewed ? cAmber : cBlue;
+			auto cutBtn = [&](const ImVec2& a, const ImVec2& b, const char* txt, bool act, bool enabled) {
+				r->drawRect(a, b, act ? on : cPanel2, true);
+				r->drawRect(a, b, act ? onLine : cLine, false);
+				const ImVec2 ts = r->calculateTextSize(txt, fsS);
+				r->drawText(ImVec2((a.x + b.x - ts.x) * 0.5f, (a.y + b.y - ts.y) * 0.5f), (act || enabled) ? cText : cDim, txt, false, fsS);
+			};
+			cutBtn(cut1A, cut1B, "1 COM CORTE", !headBald, ready);
+			cutBtn(cut2A, cut2B, "2 SEM CORTE", headBald, ready);
+		}
+		else r->drawText(ImVec2(panX + pad, varTitleY + 3.0f * k), cBlue, vt, false, fsS);
 	}
 	r->pushClipRect(ImVec2(panX, varTop), ImVec2(panX + panW, varBot), true);
 	if (!selU || !selU->hasMaterial)

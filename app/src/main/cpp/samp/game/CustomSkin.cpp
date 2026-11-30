@@ -1430,6 +1430,7 @@ namespace
         }
         const SkinSlots::Slot* sl = SkinSlots::Find(name.c_str());
         if (!sl) { SetInfo("slot desconhecido: '" + name + "' (veja /skin7 slots)"); return; }
+        if (SkinSlots::IsHairName(sl->name)) arg = "off";        // hair7..14 removidos: qualquer pedido deles vira "oculto"
         const std::vector<int> idx = SlotMaterials(*sl);
         if (idx.empty()) { SetInfo("o DFF carregado não tem o material do slot '" + name + "' (" + sl->texture + ")"); return; }
         const std::vector<int> covBefore = CoveredByGarments();     // cobertura antes da troca (camisa/calça/bermuda/tênis x pele/roupa íntima)
@@ -1775,16 +1776,40 @@ namespace
         return (v >= 1 && v <= SkinSlots::kTones) ? v : 1;
     }
 
-    // Variantes que a INTERFACE oferece para o slot: rosto = rostos do tom ATUAL (valor = tom*100+rosto, sem a textura transparente);
-    // pele (torso/leg/feet) = tons 1..6 (sem a transparente); o resto = o que existe no pack.
+    // "COM corte (1) / SEM corte (2)": a cabeca VISIVEL esta com a textura sem o cabelo pintado (rosto 51+)?
+    bool CurrentCutBald()
+    {
+        for (int h = 1; h <= 5; ++h)
+        {
+            const std::string hn = "head" + std::to_string(h);
+            const SkinSlots::Slot* hs = SkinSlots::Find(hn.c_str());
+            if (!hs) continue;
+            const std::vector<int> idx = SlotMaterials(*hs);
+            if (idx.empty()) continue;
+            bool vis = true;
+            for (int i : idx) if ((size_t)i < s_hidden.size() && s_hidden[(size_t)i]) vis = false;
+            if (!vis) continue;
+            const auto it = s_matPack.find(idx[0]);
+            if (it == s_matPack.end()) continue;
+            const int cur = SkinSlots::VariantFromRel(*hs, it->second.c_str());
+            if (cur >= 0) return SkinSlots::FaceIsBald(SkinSlots::HeadVarFace(cur));
+        }
+        return false;
+    }
+
+    // Variantes que a INTERFACE oferece para o slot: rosto = rostos do tom ATUAL no modo de corte ATUAL (com corte = tom*100+rosto;
+    // sem corte = tom*100+50+rosto; sem a textura transparente); pele (torso/leg/feet) = tons 1..6 (sem a transparente);
+    // o resto = o que existe no pack.
     std::vector<int> SlotVariants(const SkinSlots::Slot& sl)
     {
         std::vector<int> out;
         if (SkinSlots::IsHeadSlot(sl))
         {
             const int t = CurrentTone();
+            const bool bald = CurrentCutBald();
+            const int off = bald ? SkinSlots::kBaldOff : 0;
             for (int f : CachedVariants("heads/" + std::to_string(t)))
-                if (f >= 1 && f <= SkinSlots::kToneFaces[t]) out.push_back(t * SkinSlots::kHeadVarBase + f);
+                if (f >= 1 + off && f <= SkinSlots::kToneFaces[t] + off && SkinSlots::FaceIsBald(f) == bald) out.push_back(t * SkinSlots::kHeadVarBase + f);
             return out;
         }
         out = CachedVariants(sl.folder);
@@ -1814,9 +1839,11 @@ namespace
             const int cur = SkinSlots::VariantFromRel(*hs, it->second.c_str());
             if (cur < 0) continue;
             int face = SkinSlots::HeadVarFace(cur);
+            const int off = SkinSlots::FaceIsBald(face) ? SkinSlots::kBaldOff : 0;      // troca de tom mantem o modo com/sem corte
+            face = SkinSlots::FaceBase(face);
             if (face > SkinSlots::kToneFaces[tone]) face = SkinSlots::kToneFaces[tone];
             if (face < 1) face = 1;
-            DoSlot(hn + " " + std::to_string(tone * SkinSlots::kHeadVarBase + face));
+            DoSlot(hn + " " + std::to_string(tone * SkinSlots::kHeadVarBase + face + off));
         }
     }
 

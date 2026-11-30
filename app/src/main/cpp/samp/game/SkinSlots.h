@@ -141,6 +141,19 @@ namespace SkinSlots
     static constexpr int kTones = 6;
     static constexpr int kToneFaces[kTones + 1] = { 0, 6, 8, 8, 7, 5, 12 };   // rostos validos por tom (sem a variante transparente)
     static constexpr int kHeadVarBase = 100;
+    // Cabelos REMOVIDOS = hair7..hair14 (nunca desenhados, fora do /provador). hair1..hair4 (os originais) continuam normais.
+    inline bool IsHairName(const char* n)
+    {
+        if (!n || std::strncmp(n, "hair", 4) != 0 || !n[4]) return false;
+        int v = 0;
+        for (const char* p = n + 4; *p; ++p) { if (*p < '0' || *p > '9') return false; v = v * 10 + (*p - '0'); }
+        return v >= 5;
+    }
+    // "SEM CORTE": cada rosto N (1..kToneFaces[tom]) tem uma irma com o couro cabeludo SEM o cabelo pintado, gravada no banco
+    // como heads/<tom>/<50+N> (heads_<tom>_<50+N>). Variante do slot de rosto = tom*100 + 50 + N. Rosto <= 50 = COM corte (original).
+    static constexpr int kBaldOff = 50;
+    inline bool FaceIsBald(int face) { return face > kBaldOff; }
+    inline int  FaceBase(int face)   { return face > kBaldOff ? face - kBaldOff : face; }
 
     inline bool IsHeadSlot(const Slot& sl) { return std::strncmp(sl.folder, "heads/", 6) == 0; }
     inline bool IsToneSlot(const Slot& sl)  // torso/leg/feet: variante = tom 1..6 (7 = transparente, nao e tom)
@@ -152,7 +165,7 @@ namespace SkinSlots
     inline bool HeadVarValid(int var)
     {
         const int t = var / kHeadVarBase, f = var % kHeadVarBase;
-        return var >= kHeadVarBase && t >= 1 && t <= kTones && f >= 1 && f <= kToneFaces[t];
+        return var >= kHeadVarBase && t >= 1 && t <= kTones && FaceBase(f) >= 1 && FaceBase(f) <= kToneFaces[t];
     }
     inline int CanonVar(const Slot& sl, int var)
     {
@@ -281,7 +294,7 @@ namespace SkinSlots
 
     static const UiCategory kUiCategories[] = {
         { "ROUPAS",    "torso1,torso2,torso3,torso4,pants1,pants2,pants3,pants4,short1,short2,short3,underwear" },
-        { "CABELO",    "hair1,hair2,hair3,hair4,hair7,hair8,hair9,hair10,hair11,hair12,hair13,hair14" },
+        { "CABELO",    "hair1,hair2,hair3,hair4" },     // hair7..14 removidos (IsHairName)
         { "ROSTO",     "head1,head2,head3,head4,head5" },
         { "PELE",      "skin_torso,skin_leg,skin_feet" },     // tom de pele: so skin_torso aparece (muda corpo + rosto juntos)
         { "ACESSÓRIOS","glasse1,glasse2,ear1,ear2,ear3,ear4,clock1,clock2,mask1,mask2,necklace1,hat1" },

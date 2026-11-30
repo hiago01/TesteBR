@@ -86,7 +86,7 @@ namespace LookSlots
             for (const std::string& name : Split(sl.texture))
             {
                 Op o; o.mat = name; o.slot = s.id;
-                if      (s.est == 0) o.kind = kHide;
+                if      (s.est == 0 || SkinSlots::IsHairName(sl.name)) o.kind = kHide;   // hair7..14 removidos: sempre ocultos
                 else if (s.est == 1) o.kind = kOrig;
                 else { o.kind = kPack; o.rel = SkinSlots::VariantRel(sl, (int)s.var) + ".png"; }
                 ops.push_back(std::move(o));

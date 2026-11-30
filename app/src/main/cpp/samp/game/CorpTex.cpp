@@ -711,7 +711,10 @@ std::string FemRel(const char* type, int folder, int var)
 
 void ClampMale(Look& l)
 {
-    if (l.tone) { if (l.face > kFaceVariants[l.tone]) l.face = (uint8_t)kFaceVariants[l.tone]; }
+    if (l.tone) {   // rosto 51..50+N = a versao SEM CORTE do rosto N (heads/<tom>/<50+N>)
+        const int off = l.face > 50 ? 50 : 0, b = l.face - off;
+        if (b > kFaceVariants[l.tone]) l.face = (uint8_t)(kFaceVariants[l.tone] + off);
+    }
     if (l.hairStyle > CorpMap::kHairStyles) l.hairStyle = 0;
     if (l.hairStyle) { if (l.hairColor > kHairColors[l.hairStyle]) l.hairColor = (uint8_t)kHairColors[l.hairStyle]; }
     else l.hairColor = 0;
@@ -721,7 +724,11 @@ void Sanitize(Look& l)
     l.corp = SkinImg::Lower(l.corp);
     if (!ValidName(l.corp) || l.corp == kAppFolder) l.corp.clear();
     if (l.tone > 6) l.tone = 0;
-    if (l.tone) { if (l.face < 1) l.face = 1; if (l.face > kFaceVariantsF[l.tone]) l.face = (uint8_t)kFaceVariantsF[l.tone]; }
+    if (l.tone) {
+        if (l.face < 1) l.face = 1;
+        const int off = l.face > 50 ? 50 : 0;                                    // 51..62 = rosto sem corte (so o masculino; o feminino ignora)
+        if (l.face - off > kFaceVariantsF[l.tone]) l.face = (uint8_t)(kFaceVariantsF[l.tone] + off);
+    }
     else l.face = 0;
     auto cloth = [](uint8_t& set, uint8_t& var) { if (set > kMaxClothSet) set = 0; if (!set) var = 0; else if (var < 1) var = 1; };
     cloth(l.bootSet, l.bootVar); cloth(l.pantsSet, l.pantsVar); cloth(l.shirtSet, l.shirtVar);
@@ -1210,6 +1217,9 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
     } else if (!byIndex && !IsFemModel(model) && (look.tone || look.hairStyle)) {
         FLog("[CORPTEX] AVISO: rosto/pele/cabelo exigem o modo indice (contagem de materiais igual ao DFF)");
     }
+    // CABELOS 7..14 REMOVIDOS (masculino 7/271): fantasy_m_hair7..14 sempre ocultos (hair1..4 seguem normais); o slot (RPC 232) tambem vira oculto no LookSlots::Plan
+    if (!IsFemModel(model) && hideTex)
+        for (int s = 5; s <= 14; ++s) over["fantasy_m_hair" + std::to_string(s)] = hideTex;
 
     // 3) slots do /skin7 (RPC 232): valem POR CIMA da base. Oculto = male01; variante = pack/<pasta>/<n>.png; original = textures/<Nome>.png
     // Prévia do /provador ativa no JOGADOR LOCAL: os slots do servidor NÃO são aplicados por cima (senão a variante já salva
@@ -1280,6 +1290,7 @@ void BuildEntry(PLAYERID id, CEntityGTA* e, const Look& lookIn)
         const bool cop = model == kFemCorpModel;
         int tone = look.tone ? look.tone : 1;
         int face = look.tone ? (look.face ? look.face : 1) : 1;
+        if (face > 50) face -= 50;                                               // feminino nao tem "sem corte"
         int hs = look.hairStyle, hc = look.hairColor;
         if (!look.tone && !look.hairStyle) { hs = 1; hc = 1; }       // sem base nenhuma (teste local): pele 1, rosto 1, cabelo 1/1
         if (hs && hc < 1) hc = 1;
@@ -1851,7 +1862,10 @@ static void DeriveBaseFromSlots(Look& l)
         else if (std::strncmp(nm, "hair", 4) == 0 && nm[4] >= '1' && nm[4] <= CorpMap::kHairStyles + '0' && !nm[5]) { hs = nm[4] - '0'; hc = x.var; }
     }
     if (tone < 1 || tone > CorpMap::kTones) tone = 0;
-    if (tone) { l.tone = (uint8_t)tone; l.face = (uint8_t)std::clamp(face, 1, kFaceVariants[tone]); }
+    if (tone) {   // rosto 51..50+N = sem corte: mantem o modo
+        const int off = face > 50 ? 50 : 0;
+        l.tone = (uint8_t)tone; l.face = (uint8_t)(std::clamp(face - off, 1, kFaceVariants[tone]) + off);
+    }
     if (hs) { l.hairStyle = (uint8_t)hs; l.hairColor = (uint8_t)std::clamp(hc, 1, kHairColors[hs]); }
 }
 
