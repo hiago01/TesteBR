@@ -58,7 +58,8 @@ namespace
 			g_cfg.sens     = (float)ini.GetDoubleValue(s, "sensibilidade", g_cfg.sens);
 			g_cfg.deadzone = (float)ini.GetDoubleValue(s, "zona_morta", g_cfg.deadzone);
 			g_cfg.maxDist  = (float)ini.GetDoubleValue(s, "distancia_max", g_cfg.maxDist);
-			g_cfg.aimDrag  = ini.GetLongValue(s, "mira_arrastavel", g_cfg.aimDrag ? 1 : 0) != 0;
+			g_cfg.aimDrag  = false;      // mira arrastavel SEMPRE comeca DESATIVADA a cada login (o jogador liga no menu quando quiser; vale so na sessao)
+			g_cfg.joyFloat = ini.GetLongValue(s, "joy_flutuante", g_cfg.joyFloat ? 1 : 0) != 0;
 			g_cfg.showInv   = ini.GetLongValue(s, "mostrar_inventario", g_cfg.showInv ? 1 : 0) != 0;
 			g_cfg.showSlots = ini.GetLongValue(s, "mostrar_slots", g_cfg.showSlots ? 1 : 0) != 0;
 			g_cfg.showRunLock = ini.GetLongValue(s, "mostrar_corrida_lock", g_cfg.showRunLock ? 1 : 0) != 0;
@@ -130,7 +131,8 @@ namespace
 		ini.SetDoubleValue(s, "sensibilidade", g_cfg.sens);
 		ini.SetDoubleValue(s, "zona_morta", g_cfg.deadzone);
 		ini.SetDoubleValue(s, "distancia_max", g_cfg.maxDist);
-		ini.SetLongValue(s, "mira_arrastavel", g_cfg.aimDrag ? 1 : 0);
+		ini.SetLongValue(s, "mira_arrastavel", 0);                  // nao persiste: sempre comeca desativada
+		ini.SetLongValue(s, "joy_flutuante", g_cfg.joyFloat ? 1 : 0);
 		ini.SetLongValue(s, "mostrar_inventario", g_cfg.showInv ? 1 : 0);
 		ini.SetLongValue(s, "mostrar_slots", g_cfg.showSlots ? 1 : 0);
 		ini.SetLongValue(s, "mostrar_corrida_lock", g_cfg.showRunLock ? 1 : 0);

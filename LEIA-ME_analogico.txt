@@ -1,0 +1,30 @@
+ANALOGICO FLUTUANTE A PE + OPCOES NOS MENUS (Maximo RP)
+
+Base: TesteBR-free_76230e (source mais recente com o menu azul "Configuracoes").
+Arquivos (extrair na raiz do projeto, substituindo):
+  app/src/main/cpp/samp/gui/samp_widgets/controlmode_logic.h
+  app/src/main/cpp/samp/gui/samp_widgets/controlmode.cpp
+  app/src/main/cpp/samp/gui/samp_widgets/moderncontrols.cpp
+  app/src/main/cpp/samp/gui/samp_widgets/maximomenu.h
+  app/src/main/cpp/samp/gui/samp_widgets/maximomenu.cpp
+  app/src/main/cpp/samp/gui/samp_widgets/perfilpanel.cpp
+Se voce ja alterou algum desses 6 arquivos depois do 76230e, use o analogico_flutuante.patch
+(patch -p1 -d a-raiz < analogico_flutuante.patch -- os caminhos usam a/ e b/).
+
+O QUE FAZ
+1) Analogico a pe FLUTUANTE (como o do carro): nada na tela ate tocar; o circulo (claro, contorno preto
+   grosso) nasce onde o dedo toca dentro do "quadrado" = metade esquerda da tela (abaixo dos icones do
+   topo) e segue o dedo; anel fino = curso maximo; soltou, some. Botoes (corrida lock, etc.) tem
+   prioridade. Usa a mesma sensibilidade/zona morta/distancia maxima do joystick moderno.
+   O modo FIXO (o atual) continua igual. Escolha em:
+   - Menu preto > CONTROLES > "Moderno: analogico a pe": Fixo (atual) | Flutuante (como no carro)
+   - Menu azul > Configuracoes > "Analogico flutuante (a pe)" ON/OFF
+   Padrao: Fixo (como esta hoje).
+2) Menu azul (Menu jogador > Configuracoes): 4 linhas novas, copiadas do menu preto:
+   Analogico flutuante (a pe), Subir automaticamente, Mira arrastavel (Ataque), Slots rapidos.
+   A lista agora ROLA (arraste para cima/baixo).
+3) Regra "sempre comeca desligada": "Subir automaticamente" e "Mira arrastavel" comecam DESLIGADOS toda vez
+   que o jogo abre (valem so durante a sessao). Slots rapidos mantem o padrao ativado.
+
+TESTES: logica do analogico testada no host (fixo e flutuante, prioridade de botoes, zona do toque);
+os 4 .cpp passam na checagem de sintaxe com clang (stubs). NAO COMPILADO COM O NDK E NAO TESTADO NO JOGO.

@@ -618,7 +618,19 @@ void ModernControls::draw(ImGuiRenderer* r)
 	};
 
 	// joystick: base translucida + centro movel (opacidade propria)
-	if (!micVeh)
+	if (!micVeh && c.joyFloat && !editing)
+	{
+		// ANALOGICO FLUTUANTE (a pe, igual ao do carro): nada na tela ate tocar; o circulo (claro, contorno preto grosso) nasce onde o dedo
+		// tocou dentro do quadrado do lado esquerdo e segue o dedo ate o limite (anel fino = curso maximo); soltou, some.
+		if (snap.StickFloating())
+		{
+			const int Aj = std::max(alphaOf(B_COUNT), 150);
+			const CtlVec an = snap.Anchor(), k = snap.Knob();
+			circle(CtlCircle{ an.x, an.y, L.maxDistPx }, Cf(0, 0, 0, 0), Cf(255, 255, 255, Aj / 3), std::max(1.5f, L.knobR * 0.06f));
+			circle(CtlCircle{ k.x, k.y, L.knobR }, Cf(236, 236, 236, std::min(255, Aj + 40)), Cf(0, 0, 0, 255), std::max(3.0f, L.knobR * 0.13f));
+		}
+	}
+	else if (!micVeh)
 	{
 		const int Aj = alphaOf(B_COUNT);
 		circle(L.base, Cf(20, 20, 20, Aj / 2), Cf(255, 255, 255, Aj), std::max(2.0f, L.base.r * 0.03f));

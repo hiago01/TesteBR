@@ -46,6 +46,11 @@ public:
 	// ---- consultas usadas pelos hooks do jogo ----
 	static bool SkidmarksEnabled();
 
+	// "Subir automaticamente" (opcao nativa do jogo, MobileSettings 35): usada tambem pelo menu azul (Menu jogador > Configuracoes).
+	// Comeca SEMPRE desligada: o menu zera uma vez ao iniciar o jogo (a escolha vale so na sessao).
+	static bool AutoClimbOn();
+	static void SetAutoClimb(bool on);
+
 	virtual void draw(ImGuiRenderer* renderer) override;
 	virtual void touchEvent(const ImVec2& pos, TouchType type) override { (void)pos; (void)type; }
 };

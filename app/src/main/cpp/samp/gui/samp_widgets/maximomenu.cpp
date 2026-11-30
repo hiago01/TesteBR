@@ -348,6 +348,8 @@ void MaximoMenu::Toggle() { if (g_open.load()) Close(); else Open(); }
 bool MaximoMenu::ConsumeFlushRequest() { return g_flush.exchange(false); }
 
 bool MaximoMenu::SkidmarksEnabled() { return g_skid.load(); }
+bool MaximoMenu::AutoClimbOn() { return NativeGet(N_CLIMB) != 0; }
+void MaximoMenu::SetAutoClimb(bool on) { NativeSet(N_CLIMB, on ? 1 : 0); g_dirty = true; }
 
 bool MaximoMenu::OnBackPressed()
 {
@@ -401,7 +403,7 @@ namespace
 {
 	enum { K_INFO = 0, K_TOGGLE, K_SLIDER, K_ACTION, K_CHOICE };
 	enum { ID_NONE = 0, ID_SKID, ID_FPSCOUNT, ID_STREAM, ID_NATIVE, ID_RESUME, ID_QUIT, ID_PRESET, ID_CTLRESET,
-	       ID_CTLMODE, ID_MC_EDIT, ID_MC_RESET, ID_MC_JOYSCALE, ID_MC_BTNSCALE, ID_MC_ALPHA, ID_MC_SENS, ID_MC_DEAD, ID_MC_MAXD, ID_MC_JOYX, ID_MC_JOYY, ID_MC_AIMSENS, ID_MC_AIMSMOOTH, ID_MC_AIMDRAG, ID_MC_SHOWINV, ID_MC_SHOWSLOTS,
+	       ID_CTLMODE, ID_MC_EDIT, ID_MC_RESET, ID_MC_JOYSCALE, ID_MC_BTNSCALE, ID_MC_ALPHA, ID_MC_SENS, ID_MC_DEAD, ID_MC_MAXD, ID_MC_JOYX, ID_MC_JOYY, ID_MC_AIMSENS, ID_MC_AIMSMOOTH, ID_MC_AIMDRAG, ID_MC_SHOWINV, ID_MC_SHOWSLOTS, ID_MC_JOYSTYLE,
 	       ID_VOIP_VOL, ID_VOIP_PRESET, ID_VOIP_HDR, ID_VOIP_RESETP, ID_VOIP_PLAYER,
 	       ID_RESSCALE, ID_ASPECT, ID_SAFEZONE, ID_GFXRESET };
 
@@ -531,6 +533,7 @@ namespace
 		{ "Restaurar padrões",           K_ACTION, ID_CTLRESET },
 		// ---- Sistema de controles (CLASSICO x MODERNO). Os ajustes abaixo valem so para o MODERNO; o classico nao e alterado. ----
 		{ "Sistema de controles",        K_ACTION, ID_CTLMODE },
+		{ "Moderno: analógico a pé",     K_CHOICE, ID_MC_JOYSTYLE },
 		{ "Moderno: tamanho do joystick", K_SLIDER, ID_MC_JOYSCALE },
 		{ "Moderno: tamanho dos botões", K_SLIDER, ID_MC_BTNSCALE },
 		{ "Moderno: transparência",      K_SLIDER, ID_MC_ALPHA },
@@ -616,6 +619,7 @@ namespace
 			case ID_MC_AIMDRAG: return ControlMode::GetConfig().aimDrag ? 1 : 0;
 			case ID_MC_SHOWINV: return ControlMode::GetConfig().showInv ? 1 : 0;
 			case ID_MC_SHOWSLOTS: return ControlMode::GetConfig().showSlots ? 1 : 0;
+			case ID_MC_JOYSTYLE: return ControlMode::GetConfig().joyFloat ? 1 : 0;
 			case ID_SKID:     return g_skid.load() ? 1 : 0;
 			case ID_FPSCOUNT: return (pSettings && pSettings->Get().iFPSCounter) ? 1 : 0;
 			case ID_STREAM:   return g_cfg.stream;
@@ -642,6 +646,7 @@ namespace
 			case ID_MC_AIMDRAG: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.aimDrag = (v != 0); ControlMode::SetConfig(c, false); break; }
 			case ID_MC_SHOWINV: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.showInv = (v != 0); ControlMode::SetConfig(c, false); break; }
 			case ID_MC_SHOWSLOTS: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.showSlots = (v != 0); ControlMode::SetConfig(c, false); break; }
+			case ID_MC_JOYSTYLE: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.joyFloat = (v != 0); ControlMode::SetConfig(c, false); break; }
 			case ID_SKID:     g_skid.store(v != 0); break;
 			case ID_FPSCOUNT: if (pSettings) pSettings->Get().iFPSCounter = (v != 0); break;
 			case ID_STREAM:   g_cfg.stream = std::clamp(v, 0, 100); ApplyStream(g_cfg.stream); break;
@@ -716,6 +721,7 @@ void MaximoMenu::draw(ImGuiRenderer* r)
 	if (!g_applied && pGame)
 	{
 		g_applied = true;
+		NativeSet(N_CLIMB, 0);                          // "Subir automaticamente" SEMPRE comeca DESLIGADO (liga no menu azul/preto so para a sessao)
 		ApplyStream(g_cfg.stream);
 		InitFromEngine();
 		if (g_cfg.draw >= 0) ApplyDraw(g_cfg.draw);     // aplica a distancia salva (ou a atual do motor, se nunca mexeu)
@@ -981,6 +987,7 @@ void MaximoMenu::draw(ImGuiRenderer* r)
 			else if (row.id == ID_PRESET) s = (v >= 0 && v < P_COUNT) ? kPresets[v].name : "Personalizada";
 			else if (row.id == ID_RESSCALE) { snprintf(buf, sizeof(buf), (v == 5) ? "%d%% (padrão)" : "%d%%", GfxSettings::kResOpts[std::clamp(v, 0, 5)]); }
 			else if (row.nidx == N_SHADOW && v == 2) s = "Avançado";
+			else if (row.id == ID_MC_JOYSTYLE) s = (v == 0) ? "Fixo (atual)" : "Flutuante (como no carro)";
 			else if (row.nidx == N_TLAYOUT) s = (v == 0) ? "Clássico" : "Alternativo";
 			else if (row.nidx == N_STEER)   s = (v == 0) ? "Analógico" : (v == 1) ? "Botões" : "Inclinação";
 			else if (row.nidx == N_ACCEL)   s = (v == 0) ? "Desligado" : (v == 1) ? "Ligado" : "Ligado (invertido)";

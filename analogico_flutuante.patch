@@ -1,0 +1,377 @@
+diff -ruN a/app/src/main/cpp/samp/gui/samp_widgets/controlmode.cpp b/app/src/main/cpp/samp/gui/samp_widgets/controlmode.cpp
+--- a/app/src/main/cpp/samp/gui/samp_widgets/controlmode.cpp	2026-11-30 00:06:56.414346036 -0300
++++ b/app/src/main/cpp/samp/gui/samp_widgets/controlmode.cpp	2026-11-30 00:06:56.416697351 -0300
+@@ -58,7 +58,8 @@
+ 			g_cfg.sens     = (float)ini.GetDoubleValue(s, "sensibilidade", g_cfg.sens);
+ 			g_cfg.deadzone = (float)ini.GetDoubleValue(s, "zona_morta", g_cfg.deadzone);
+ 			g_cfg.maxDist  = (float)ini.GetDoubleValue(s, "distancia_max", g_cfg.maxDist);
+-			g_cfg.aimDrag  = ini.GetLongValue(s, "mira_arrastavel", g_cfg.aimDrag ? 1 : 0) != 0;
++			g_cfg.aimDrag  = false;      // mira arrastavel SEMPRE comeca DESATIVADA a cada login (o jogador liga no menu quando quiser; vale so na sessao)
++			g_cfg.joyFloat = ini.GetLongValue(s, "joy_flutuante", g_cfg.joyFloat ? 1 : 0) != 0;
+ 			g_cfg.showInv   = ini.GetLongValue(s, "mostrar_inventario", g_cfg.showInv ? 1 : 0) != 0;
+ 			g_cfg.showSlots = ini.GetLongValue(s, "mostrar_slots", g_cfg.showSlots ? 1 : 0) != 0;
+ 			g_cfg.showRunLock = ini.GetLongValue(s, "mostrar_corrida_lock", g_cfg.showRunLock ? 1 : 0) != 0;
+@@ -130,7 +131,8 @@
+ 		ini.SetDoubleValue(s, "sensibilidade", g_cfg.sens);
+ 		ini.SetDoubleValue(s, "zona_morta", g_cfg.deadzone);
+ 		ini.SetDoubleValue(s, "distancia_max", g_cfg.maxDist);
+-		ini.SetLongValue(s, "mira_arrastavel", g_cfg.aimDrag ? 1 : 0);
++		ini.SetLongValue(s, "mira_arrastavel", 0);                  // nao persiste: sempre comeca desativada
++		ini.SetLongValue(s, "joy_flutuante", g_cfg.joyFloat ? 1 : 0);
+ 		ini.SetLongValue(s, "mostrar_inventario", g_cfg.showInv ? 1 : 0);
+ 		ini.SetLongValue(s, "mostrar_slots", g_cfg.showSlots ? 1 : 0);
+ 		ini.SetLongValue(s, "mostrar_corrida_lock", g_cfg.showRunLock ? 1 : 0);
+diff -ruN a/app/src/main/cpp/samp/gui/samp_widgets/controlmode_logic.h b/app/src/main/cpp/samp/gui/samp_widgets/controlmode_logic.h
+--- a/app/src/main/cpp/samp/gui/samp_widgets/controlmode_logic.h	2026-11-30 00:06:56.414399627 -0300
++++ b/app/src/main/cpp/samp/gui/samp_widgets/controlmode_logic.h	2026-11-30 00:06:56.416646118 -0300
+@@ -82,7 +82,8 @@
+ 		bool  showInv   = false;           // mostra o botao INVENTARIO (abaixo do minimapa); padrao ESCONDIDO (liga em Menu jogador > Configuracoes)
+ 		bool  showRunLock = false;         // mostra o botao CORRIDA-LOCK (liga/desliga correr reto); padrao ESCONDIDO (idem)
+ 		bool  showSlots = true;            // mostra a barra de SLOTS RAPIDOS (embaixo)
+-		bool  aimDrag  = true;             // Ataque tambem arrasta a mira (estilo Free Fire); desligado = Ataque so atira
++		bool  aimDrag  = false;            // Ataque tambem arrasta a mira (estilo Free Fire); desligado = Ataque so atira. SEMPRE comeca DESATIVADA (ver controlmode.cpp)
++		bool  joyFloat = false;            // analogico a pe: false = FIXO (base na tela, o de antes) | true = FLUTUANTE (nasce onde toca no lado esquerdo, como o analogico do carro)
+ 		float aimSens  = 1.0f;             // 0.3 .. 3.0 (sensibilidade do arrasto da mira)
+ 		float aimSmooth = 0.0f;            // 0 .. 0.85 (suavizacao; 0 = desligada)
+ 		CtlVec   btnPos[B_COUNT] = {     // padrao = HUD atual do jogo (medido no print 1600x720 do HUD final, 8/nov)
+@@ -157,6 +158,7 @@
+ 		float  knobR = 0;         // raio do botao central
+ 		float  maxDistPx = 0;     // curso maximo do centro (px)
+ 		float  zoneR = 0;         // area de toque que "pega" o joystick
++		CtlRect floatZone{};      // joystick FLUTUANTE: o "quadrado" (lado esquerdo da tela) onde o toque cria o analogico
+ 		CtlCircle btn[B_COUNT]{};
+ 	};
+ 
+@@ -173,6 +175,8 @@
+ 		L.knobR     = baseR * 0.42f;
+ 		L.maxDistPx = baseR * c.maxDist;
+ 		L.zoneR     = baseR * 1.55f;
++		// quadrado do analogico flutuante: metade esquerda, abaixo dos icones do topo (Inventario/Perfil/Tarefas ~ y 0.24..0.32); botoes ganham do analogico
++		L.floatZone = CtlRect{ ox, std::max(sh * 0.36f, oy), sw * 0.50f, sh - oy };
+ 		const float rb = sh * 0.058f * c.btnScale;
+ 		for (int i = 0; i < B_COUNT; i++)
+ 			L.btn[i] = CtlCircle{ ox + c.btnPos[i].x * sw * kx, oy + c.btnPos[i].y * sh * ky, rb * c.ctlScale[i] * (i == B_ATTACK ? 1.45f : 1.0f) };
+@@ -374,7 +378,7 @@
+ 
+ 		void Reset()
+ 		{
+-			stickFinger = -1; kx = ky = 0; dragFinger = -1; dragWhat = -1;
++			stickFinger = -1; stickFloat = false; kx = ky = 0; dragFinger = -1; dragWhat = -1;
+ 			for (auto& f : btnFinger) f = -1;
+ 			pendingPressed = pendingReleased = 0;
+ 		}
+@@ -425,8 +429,11 @@
+ 			float dx = kx, dy = ky;
+ 			const float len = std::sqrt(dx * dx + dy * dy);
+ 			if (len > lay.maxDistPx && len > 0) { dx *= lay.maxDistPx / len; dy *= lay.maxDistPx / len; }
+-			return CtlVec{ lay.base.cx + dx, lay.base.cy + dy };
++			return CtlVec{ ancX + dx, ancY + dy };       // ancX/ancY = centro da base (fixo) ou ponto onde o dedo tocou (flutuante)
+ 		}
++		// FLUTUANTE: ponto onde o analogico nasceu (so vale com o dedo no analogico)
++		CtlVec Anchor() const { return CtlVec{ ancX, ancY }; }
++		bool StickFloating() const { return stickFinger >= 0 && stickFloat; }
+ 		bool StickDown() const { return stickFinger >= 0; }
+ 		bool BtnDown(int b) const { return b >= 0 && b < B_COUNT && btnFinger[b] >= 0; }
+ 		int  StickFinger() const { return stickFinger; }
+@@ -435,7 +442,9 @@
+ 	private:
+ 		float sw = 1920, sh = 1080;
+ 		int   stickFinger = -1;
+-		float kx = 0, ky = 0;                       // deslocamento do dedo em relacao a base
++		float kx = 0, ky = 0;                       // deslocamento do dedo em relacao a base (ou a ancora, no flutuante)
++		float ancX = 0, ancY = 0;                   // origem do analogico em uso: centro da base (fixo) ou o ponto do toque (flutuante)
++		bool  stickFloat = false;                   // o analogico em uso nasceu flutuante
+ 		int   btnFinger[B_COUNT];
+ 		uint32_t pendingPressed = 0, pendingReleased = 0;
+ 		int   dragFinger = -1, dragWhat = -1;       // modo edicao: -2 joystick, 0..B_COUNT-1 botao
+@@ -456,8 +465,16 @@
+ 			// 2) joystick
+ 			if (stickFinger < 0)
+ 			{
+-				const float dx = x - lay.base.cx, dy = y - lay.base.cy;
+-				if (dx * dx + dy * dy <= lay.zoneR * lay.zoneR) { stickFinger = num; kx = dx; ky = dy; return true; }
++				if (cfg.joyFloat)
++				{
++					// FLUTUANTE (como o analogico do carro): o toque dentro do quadrado do lado esquerdo cria o analogico ali mesmo
++					if (CtlIn(lay.floatZone, x, y)) { stickFinger = num; stickFloat = true; ancX = x; ancY = y; kx = ky = 0; return true; }
++				}
++				else
++				{
++					const float dx = x - lay.base.cx, dy = y - lay.base.cy;
++					if (dx * dx + dy * dy <= lay.zoneR * lay.zoneR) { stickFinger = num; stickFloat = false; ancX = lay.base.cx; ancY = lay.base.cy; kx = dx; ky = dy; return true; }
++				}
+ 			}
+ 			return false;
+ 		}
+@@ -469,12 +486,12 @@
+ 		}
+ 		bool Move(int num, float x, float y)
+ 		{
+-			if (stickFinger == num) { kx = x - lay.base.cx; ky = y - lay.base.cy; return true; }
++			if (stickFinger == num) { kx = x - ancX; ky = y - ancY; return true; }
+ 			return OwnsFinger(num);      // dedo de botao: segue dono, mesmo fora do circulo
+ 		}
+ 		bool Pop(int num)
+ 		{
+-			if (stickFinger == num) { stickFinger = -1; kx = ky = 0; return true; }       // volta ao centro
++			if (stickFinger == num) { stickFinger = -1; stickFloat = false; kx = ky = 0; return true; }       // volta ao centro
+ 			for (int i = 0; i < B_COUNT; i++)
+ 				if (btnFinger[i] == num) { btnFinger[i] = -1; pendingReleased |= (1u << i); return true; }
+ 			return false;
+diff -ruN a/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.cpp b/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.cpp
+--- a/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.cpp	2026-11-30 00:06:56.414433207 -0300
++++ b/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.cpp	2026-11-30 00:06:56.416756256 -0300
+@@ -348,6 +348,8 @@
+ bool MaximoMenu::ConsumeFlushRequest() { return g_flush.exchange(false); }
+ 
+ bool MaximoMenu::SkidmarksEnabled() { return g_skid.load(); }
++bool MaximoMenu::AutoClimbOn() { return NativeGet(N_CLIMB) != 0; }
++void MaximoMenu::SetAutoClimb(bool on) { NativeSet(N_CLIMB, on ? 1 : 0); g_dirty = true; }
+ 
+ bool MaximoMenu::OnBackPressed()
+ {
+@@ -401,7 +403,7 @@
+ {
+ 	enum { K_INFO = 0, K_TOGGLE, K_SLIDER, K_ACTION, K_CHOICE };
+ 	enum { ID_NONE = 0, ID_SKID, ID_FPSCOUNT, ID_STREAM, ID_NATIVE, ID_RESUME, ID_QUIT, ID_PRESET, ID_CTLRESET,
+-	       ID_CTLMODE, ID_MC_EDIT, ID_MC_RESET, ID_MC_JOYSCALE, ID_MC_BTNSCALE, ID_MC_ALPHA, ID_MC_SENS, ID_MC_DEAD, ID_MC_MAXD, ID_MC_JOYX, ID_MC_JOYY, ID_MC_AIMSENS, ID_MC_AIMSMOOTH, ID_MC_AIMDRAG, ID_MC_SHOWINV, ID_MC_SHOWSLOTS,
++	       ID_CTLMODE, ID_MC_EDIT, ID_MC_RESET, ID_MC_JOYSCALE, ID_MC_BTNSCALE, ID_MC_ALPHA, ID_MC_SENS, ID_MC_DEAD, ID_MC_MAXD, ID_MC_JOYX, ID_MC_JOYY, ID_MC_AIMSENS, ID_MC_AIMSMOOTH, ID_MC_AIMDRAG, ID_MC_SHOWINV, ID_MC_SHOWSLOTS, ID_MC_JOYSTYLE,
+ 	       ID_VOIP_VOL, ID_VOIP_PRESET, ID_VOIP_HDR, ID_VOIP_RESETP, ID_VOIP_PLAYER,
+ 	       ID_RESSCALE, ID_ASPECT, ID_SAFEZONE, ID_GFXRESET };
+ 
+@@ -531,6 +533,7 @@
+ 		{ "Restaurar padrões",           K_ACTION, ID_CTLRESET },
+ 		// ---- Sistema de controles (CLASSICO x MODERNO). Os ajustes abaixo valem so para o MODERNO; o classico nao e alterado. ----
+ 		{ "Sistema de controles",        K_ACTION, ID_CTLMODE },
++		{ "Moderno: analógico a pé",     K_CHOICE, ID_MC_JOYSTYLE },
+ 		{ "Moderno: tamanho do joystick", K_SLIDER, ID_MC_JOYSCALE },
+ 		{ "Moderno: tamanho dos botões", K_SLIDER, ID_MC_BTNSCALE },
+ 		{ "Moderno: transparência",      K_SLIDER, ID_MC_ALPHA },
+@@ -616,6 +619,7 @@
+ 			case ID_MC_AIMDRAG: return ControlMode::GetConfig().aimDrag ? 1 : 0;
+ 			case ID_MC_SHOWINV: return ControlMode::GetConfig().showInv ? 1 : 0;
+ 			case ID_MC_SHOWSLOTS: return ControlMode::GetConfig().showSlots ? 1 : 0;
++			case ID_MC_JOYSTYLE: return ControlMode::GetConfig().joyFloat ? 1 : 0;
+ 			case ID_SKID:     return g_skid.load() ? 1 : 0;
+ 			case ID_FPSCOUNT: return (pSettings && pSettings->Get().iFPSCounter) ? 1 : 0;
+ 			case ID_STREAM:   return g_cfg.stream;
+@@ -642,6 +646,7 @@
+ 			case ID_MC_AIMDRAG: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.aimDrag = (v != 0); ControlMode::SetConfig(c, false); break; }
+ 			case ID_MC_SHOWINV: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.showInv = (v != 0); ControlMode::SetConfig(c, false); break; }
+ 			case ID_MC_SHOWSLOTS: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.showSlots = (v != 0); ControlMode::SetConfig(c, false); break; }
++			case ID_MC_JOYSTYLE: { CtlLogic::ModernConfig c = ControlMode::GetConfig(); c.joyFloat = (v != 0); ControlMode::SetConfig(c, false); break; }
+ 			case ID_SKID:     g_skid.store(v != 0); break;
+ 			case ID_FPSCOUNT: if (pSettings) pSettings->Get().iFPSCounter = (v != 0); break;
+ 			case ID_STREAM:   g_cfg.stream = std::clamp(v, 0, 100); ApplyStream(g_cfg.stream); break;
+@@ -716,6 +721,7 @@
+ 	if (!g_applied && pGame)
+ 	{
+ 		g_applied = true;
++		NativeSet(N_CLIMB, 0);                          // "Subir automaticamente" SEMPRE comeca DESLIGADO (liga no menu azul/preto so para a sessao)
+ 		ApplyStream(g_cfg.stream);
+ 		InitFromEngine();
+ 		if (g_cfg.draw >= 0) ApplyDraw(g_cfg.draw);     // aplica a distancia salva (ou a atual do motor, se nunca mexeu)
+@@ -981,6 +987,7 @@
+ 			else if (row.id == ID_PRESET) s = (v >= 0 && v < P_COUNT) ? kPresets[v].name : "Personalizada";
+ 			else if (row.id == ID_RESSCALE) { snprintf(buf, sizeof(buf), (v == 5) ? "%d%% (padrão)" : "%d%%", GfxSettings::kResOpts[std::clamp(v, 0, 5)]); }
+ 			else if (row.nidx == N_SHADOW && v == 2) s = "Avançado";
++			else if (row.id == ID_MC_JOYSTYLE) s = (v == 0) ? "Fixo (atual)" : "Flutuante (como no carro)";
+ 			else if (row.nidx == N_TLAYOUT) s = (v == 0) ? "Clássico" : "Alternativo";
+ 			else if (row.nidx == N_STEER)   s = (v == 0) ? "Analógico" : (v == 1) ? "Botões" : "Inclinação";
+ 			else if (row.nidx == N_ACCEL)   s = (v == 0) ? "Desligado" : (v == 1) ? "Ligado" : "Ligado (invertido)";
+diff -ruN a/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.h b/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.h
+--- a/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.h	2026-11-30 00:06:56.414463390 -0300
++++ b/app/src/main/cpp/samp/gui/samp_widgets/maximomenu.h	2026-11-30 00:06:56.416787643 -0300
+@@ -46,6 +46,11 @@
+ 	// ---- consultas usadas pelos hooks do jogo ----
+ 	static bool SkidmarksEnabled();
+ 
++	// "Subir automaticamente" (opcao nativa do jogo, MobileSettings 35): usada tambem pelo menu azul (Menu jogador > Configuracoes).
++	// Comeca SEMPRE desligada: o menu zera uma vez ao iniciar o jogo (a escolha vale so na sessao).
++	static bool AutoClimbOn();
++	static void SetAutoClimb(bool on);
++
+ 	virtual void draw(ImGuiRenderer* renderer) override;
+ 	virtual void touchEvent(const ImVec2& pos, TouchType type) override { (void)pos; (void)type; }
+ };
+diff -ruN a/app/src/main/cpp/samp/gui/samp_widgets/moderncontrols.cpp b/app/src/main/cpp/samp/gui/samp_widgets/moderncontrols.cpp
+--- a/app/src/main/cpp/samp/gui/samp_widgets/moderncontrols.cpp	2026-11-30 00:06:56.414479707 -0300
++++ b/app/src/main/cpp/samp/gui/samp_widgets/moderncontrols.cpp	2026-11-30 00:06:56.416720879 -0300
+@@ -618,7 +618,19 @@
+ 	};
+ 
+ 	// joystick: base translucida + centro movel (opacidade propria)
+-	if (!micVeh)
++	if (!micVeh && c.joyFloat && !editing)
++	{
++		// ANALOGICO FLUTUANTE (a pe, igual ao do carro): nada na tela ate tocar; o circulo (claro, contorno preto grosso) nasce onde o dedo
++		// tocou dentro do quadrado do lado esquerdo e segue o dedo ate o limite (anel fino = curso maximo); soltou, some.
++		if (snap.StickFloating())
++		{
++			const int Aj = std::max(alphaOf(B_COUNT), 150);
++			const CtlVec an = snap.Anchor(), k = snap.Knob();
++			circle(CtlCircle{ an.x, an.y, L.maxDistPx }, Cf(0, 0, 0, 0), Cf(255, 255, 255, Aj / 3), std::max(1.5f, L.knobR * 0.06f));
++			circle(CtlCircle{ k.x, k.y, L.knobR }, Cf(236, 236, 236, std::min(255, Aj + 40)), Cf(0, 0, 0, 255), std::max(3.0f, L.knobR * 0.13f));
++		}
++	}
++	else if (!micVeh)
+ 	{
+ 		const int Aj = alphaOf(B_COUNT);
+ 		circle(L.base, Cf(20, 20, 20, Aj / 2), Cf(255, 255, 255, Aj), std::max(2.0f, L.base.r * 0.03f));
+diff -ruN a/app/src/main/cpp/samp/gui/samp_widgets/perfilpanel.cpp b/app/src/main/cpp/samp/gui/samp_widgets/perfilpanel.cpp
+--- a/app/src/main/cpp/samp/gui/samp_widgets/perfilpanel.cpp	2026-11-30 00:06:56.414509523 -0300
++++ b/app/src/main/cpp/samp/gui/samp_widgets/perfilpanel.cpp	2026-11-30 00:06:56.416802630 -0300
+@@ -5,6 +5,8 @@
+ #include "../PanelAlpha.h"          // transparencia compartilhada (Menu jogador + Gerenciador de grupo)
+ #include "../UiPrefs.h"             // minimapa ligado/desligado
+ #include "controlmode.h"            // botoes Inventario / Corrida-lock (ModernConfig)
++#include "../gui.h"                 // (Widget, necessario ao maximomenu.h)
++#include "maximomenu.h"             // Subir automaticamente (opcao nativa)
+ #include "avatarpicker.h"           // foto + moldura + fundo da linha (pagina Personalizar)
+ #include "rankpodium.h"              // podio dos 3 primeiros do ranking
+ #include "../../game/BrasaoTexDb.h"      // brasao da organizacao (Inicio)
+@@ -58,20 +60,20 @@
+ 	int        g_ruleTab = 0;
+ 	std::map<int, RankState> g_rank;               // por id de categoria
+ 	std::map<int, RuleState> g_rules;              // por aba
+-	float      g_rankScroll = 0.0f, g_ruleScroll = 0.0f, g_tabsScroll = 0.0f;
++	float      g_rankScroll = 0.0f, g_ruleScroll = 0.0f, g_tabsScroll = 0.0f, g_cfgScroll = 0.0f;   // g_cfgScroll = lista de interruptores da pagina Configuracoes
+ 
+ 	// ---- toque ----
+ 	enum { K_NONE = 0, K_CLOSE, K_NAV, K_RTAB, K_UTAB, K_BAN_G, K_BAN_V, K_TSLD, K_TMIN, K_TPLUS, K_TOG, K_AVP };
+ 	struct Target { int kind = K_NONE; int idx = 0; };
+ 	struct HitR { float x0, y0, x1, y1; Target t; };
+ 	std::vector<HitR> g_hits;
+-	float g_rankR[4] = {0, 0, 0, 0}, g_ruleR[4] = {0, 0, 0, 0}, g_tabsR[4] = {0, 0, 0, 0}, g_sldR[4] = {0, 0, 0, 0};   // g_sldR = trilho do controle de transparencia
++	float g_rankR[4] = {0, 0, 0, 0}, g_ruleR[4] = {0, 0, 0, 0}, g_tabsR[4] = {0, 0, 0, 0}, g_cfgR[4] = {0, 0, 0, 0}, g_sldR[4] = {0, 0, 0, 0};   // g_sldR = trilho do controle de transparencia
+ 	int    g_finger = -1;
+ 	Target g_down;
+ 	float  g_sx = 0, g_sy = 0, g_lx = 0, g_ly = 0;
+ 	float  g_avp[3] = {0, 0, 0};                   // pagina Personalizar: origem x,y e largura (px) do seletor (avatarpicker.h), para o HitTest do toque
+ 	bool   g_moved = false;
+-	int    g_area = 0;                             // 1 = tabela do ranking | 2 = texto das regras | 3 = fileira de abas das regras
++	int    g_area = 0;                             // 1 = tabela do ranking | 2 = texto das regras | 3 = fileira de abas das regras | 4 = interruptores das Configuracoes
+ 
+ 	int64_t NowMs()
+ 	{
+@@ -268,7 +270,7 @@
+ 		if (g_infoVer != g_seen)
+ 		{
+ 			g_i = g_netInfo; g_seen = g_infoVer; g_finger = -1; g_down = Target(); g_moved = false; g_area = 0;
+-			g_t0 = now; g_page = 0; g_rankCat = 0; g_ruleTab = 0; g_rankScroll = g_ruleScroll = g_tabsScroll = 0.0f;
++			g_t0 = now; g_page = 0; g_rankCat = 0; g_ruleTab = 0; g_rankScroll = g_ruleScroll = g_tabsScroll = g_cfgScroll = 0.0f;
+ 			g_rank.clear(); g_rules.clear();
+ 		}
+ 		for (NetRank& n : g_netRanks) if (n.seq == g_i.seq) { RankState& s = g_rank[n.cat]; const int64_t rq = s.reqT; s = std::move(n.d); s.reqT = rq; s.loading = false; }
+@@ -382,7 +384,7 @@
+ 		txt(x0 + ((x1 - x0) - txtW(label, fs)) * 0.5f, y0 + ((y1 - y0) - txtH(label, fs)) * 0.5f, on ? A(24, 50, 74, 255) : A(226, 238, 255, 255), label, fs, true);
+ 	};
+ 
+-	g_rankR[0] = g_rankR[1] = g_rankR[2] = g_rankR[3] = 0; g_ruleR[0] = g_ruleR[1] = g_ruleR[2] = g_ruleR[3] = 0; g_tabsR[0] = g_tabsR[1] = g_tabsR[2] = g_tabsR[3] = 0; g_sldR[0] = g_sldR[1] = g_sldR[2] = g_sldR[3] = 0;
++	g_rankR[0] = g_rankR[1] = g_rankR[2] = g_rankR[3] = 0; g_ruleR[0] = g_ruleR[1] = g_ruleR[2] = g_ruleR[3] = 0; g_tabsR[0] = g_tabsR[1] = g_tabsR[2] = g_tabsR[3] = 0; g_cfgR[0] = g_cfgR[1] = g_cfgR[2] = g_cfgR[3] = 0; g_sldR[0] = g_sldR[1] = g_sldR[2] = g_sldR[3] = 0;
+ 	int wantRank = -1, wantRule = -1;
+ 
+ 	if (g_page == 0)
+@@ -696,25 +698,38 @@
+ 		addHit(X1 - 62.0f, TY - 14.0f, X1 - 22.0f, TY + 14.0f, K_TPLUS, 0);
+ 		txt(CX0 + 22.0f, 304.0f, A(150, 176, 214, 190), "30% = bem transparente   |   100% = fundo sólido   (salvo automaticamente)", 8.6f);
+ 
+-		// ---- interruptores: botoes escondidos por padrao + minimapa ----
++		// ---- interruptores: botoes escondidos por padrao + minimapa + controles (lista com rolagem) ----
+ 		{
+ 			const CtlLogic::ModernConfig mc = ControlMode::GetConfig();
+ 			struct Tg { const char* name; const char* sub; bool on; };
+-			const Tg tg[5] = {
++			constexpr int NTG = 9;
++			const Tg tg[NTG] = {
+ 				{ "Botão Inventário", "Botão da mochila na tela (controles modernos). Padrão: desativado.", mc.showInv },
+ 				{ "Botão Corrida (lock)", "Botão que liga/desliga correr reto sozinho (controles modernos). Padrão: desativado.", mc.showRunLock },
+ 				{ "Minimapa", "Minimapa e nome do local na tela, a pé e de carro. Padrão: ativado.", UiPrefs::MapOn() },
+ 				{ "Tarja do local", "Nome do local (cidade | zona) e bússola na tela. Padrão: ativada.", UiPrefs::LocOn() },
+ 				{ "Tarja de ID e horário", "ID da conta, hora e data no topo direito. Padrão: ativada.", UiPrefs::IdOn() },
++				{ "Analógico flutuante (a pé)", "ON: analógico nasce onde você toca, como no carro. OFF: fixo (o atual).", mc.joyFloat },
++				{ "Subir automaticamente", "Sobe em obstáculos sozinho. Sempre começa desligado.", MaximoMenu::AutoClimbOn() },
++				{ "Mira arrastável (Ataque)", "Arrastar o botão Ataque move a mira. Sempre começa desativada.", mc.aimDrag },
++				{ "Slots rápidos", "Barra de slots rápidos na tela (controles modernos). Padrão: ativado.", mc.showSlots },
+ 			};
+-			const float cy0 = 346.0f, cy1 = cy0 + 16.0f + 5 * 50.0f;
++			constexpr float RH = 50.0f;
++			const float cy0 = 346.0f, cy1 = 634.0f;
+ 			card(CX0, cy0, X1, cy1);
+-			for (int k = 0; k < 5; k++)
++			const float VY0 = cy0 + 6.0f, VY1 = cy1 - 6.0f;
++			const float content = 12.0f + (float)NTG * RH, view = VY1 - VY0, maxS = std::max(0.0f, content - view);
++			g_cfgScroll = std::clamp(g_cfgScroll, 0.0f, maxS);
++			const ImVec2 c0 = V(CX0 + 2.0f, VY0), c1 = V(X1 - 2.0f, VY1);
++			g_cfgR[0] = c0.x; g_cfgR[1] = c0.y; g_cfgR[2] = c1.x; g_cfgR[3] = c1.y;
++			r->pushClipRect(c0, c1, false);
++			for (int k = 0; k < NTG; k++)
+ 			{
+-				const float ry = cy0 + 12.0f + (float)k * 50.0f;
++				const float ry = cy0 + 12.0f + (float)k * RH - g_cfgScroll;
++				if (ry + RH < VY0 || ry > VY1) continue;
+ 				txt(CX0 + 22.0f, ry + 2.0f, A(240, 246, 255, 255), tg[k].name, 13.0f, true);
+ 				txt(CX0 + 22.0f, ry + 23.0f, A(176, 198, 230, 200), fit(tg[k].sub, 8.8f, CW - 44.0f - 90.0f), 8.8f);
+-				const float sw0 = X1 - 22.0f - 52.0f, sw1 = X1 - 22.0f, sy0 = ry + 6.0f, sy1 = sy0 + 26.0f;
++				const float sw0 = X1 - 22.0f - 52.0f - (maxS > 0.0f ? 6.0f : 0.0f), sw1 = sw0 + 52.0f, sy0 = ry + 6.0f, sy1 = sy0 + 26.0f;
+ 				const bool down = g_down.kind == K_TOG && g_down.idx == k;
+ 				const ImColor trk = tg[k].on ? A(98, 232, 250, 255) : A(88, 108, 142, down ? 230 : 190);
+ 				r->drawRoundedRect(V(sw0, sy0), V(sw1, sy1), trk, 13.0f * u, true);
+@@ -722,7 +737,15 @@
+ 				r->drawRoundedRect(V(kx - 10.0f, sy0 + 3.0f), V(kx + 10.0f, sy1 - 3.0f), A(246, 252, 255, 255), 10.0f * u, true);
+ 				const std::string st = tg[k].on ? "ON" : "OFF";
+ 				txt(tg[k].on ? sw0 + 9.0f : sw1 - 9.0f - txtW(st, 8.4f), sy0 + (26.0f - txtH(st, 8.4f)) * 0.5f, tg[k].on ? A(24, 50, 74, 255) : A(214, 226, 246, 255), st, 8.4f, true);
+-				addHit(CX0 + 6.0f, ry - 4.0f, X1 - 6.0f, ry + 44.0f, K_TOG, k);
++				const float hy0 = std::max(ry - 4.0f, VY0), hy1 = std::min(ry + 44.0f, VY1);
++				if (hy1 > hy0 + 6.0f) addHit(CX0 + 6.0f, hy0, X1 - 14.0f, hy1, K_TOG, k);
++			}
++			r->popClipRect();
++			if (maxS > 0.0f)
++			{
++				const float tl = std::max(26.0f, view * view / content), ty = VY0 + (view - tl) * (g_cfgScroll / maxS);
++				r->drawRoundedRect(V(X1 - 9.0f, VY0), V(X1 - 6.0f, VY1), A(120, 150, 196, 40), 1.5f * u, true);
++				r->drawRoundedRect(V(X1 - 9.0f, ty), V(X1 - 6.0f, ty + tl), A(178, 232, 254, 235), 1.5f * u, true);
+ 			}
+ 		}
+ 	}
+@@ -848,7 +871,7 @@
+ 		{
+ 			g_finger = e.num; g_sx = g_lx = e.x; g_sy = g_ly = e.y; g_moved = false;
+ 			g_down = hitAt(e.x, e.y);
+-			g_area = inR(g_rankR, e.x, e.y) ? 1 : (inR(g_ruleR, e.x, e.y) ? 2 : (inR(g_tabsR, e.x, e.y) ? 3 : 0));
++			g_area = inR(g_rankR, e.x, e.y) ? 1 : (inR(g_ruleR, e.x, e.y) ? 2 : (inR(g_tabsR, e.x, e.y) ? 3 : (inR(g_cfgR, e.x, e.y) ? 4 : 0)));
+ 			if (g_down.kind == K_TSLD) setAlphaFromX(e.x);                          // tocar no trilho ja ajusta
+ 		}
+ 		else if (e.num == g_finger && e.type == 3 && g_down.kind == K_TSLD)
+@@ -861,6 +884,7 @@
+ 			if (g_moved && g_area == 1) g_rankScroll -= (e.y - g_ly) / u;
+ 			if (g_moved && g_area == 2) g_ruleScroll -= (e.y - g_ly) / u;
+ 			if (g_moved && g_area == 3) g_tabsScroll -= (e.x - g_lx) / u;
++			if (g_moved && g_area == 4) g_cfgScroll -= (e.y - g_ly) / u;
+ 			g_lx = e.x; g_ly = e.y;
+ 			if (!g_moved && g_down.kind != K_NONE) { const Target t = hitAt(e.x, e.y); if (t.kind != g_down.kind || t.idx != g_down.idx) g_down = Target(); }
+ 		}
+@@ -882,7 +906,7 @@
+ 				if (was.idx < 0 || was.idx >= (int)(sizeof(kNav) / sizeof(kNav[0]))) break;
+ 				const NavDef& nv = kNav[was.idx];
+ 				if (nv.soon) { ShopPanel::LocalToast(2, "Em breve."); break; }
+-				if (g_page != nv.page) { g_page = nv.page; g_rankScroll = 0.0f; g_ruleScroll = 0.0f; }
++				if (g_page != nv.page) { g_page = nv.page; g_rankScroll = 0.0f; g_ruleScroll = 0.0f; g_cfgScroll = 0.0f; }
+ 				break;
+ 			}
+ 			case K_TOG:
+@@ -890,8 +914,13 @@
+ 				if (was.idx == 2) { UiPrefs::SetMapOn(!UiPrefs::MapOn()); UiPrefs::Save(); break; }
+ 				if (was.idx == 3) { UiPrefs::SetLocOn(!UiPrefs::LocOn()); UiPrefs::Save(); break; }
+ 				if (was.idx == 4) { UiPrefs::SetIdOn(!UiPrefs::IdOn()); UiPrefs::Save(); break; }
++				if (was.idx == 6) { MaximoMenu::SetAutoClimb(!MaximoMenu::AutoClimbOn()); break; }   // opcao nativa; grava com o menu (g_dirty)
+ 				CtlLogic::ModernConfig c = ControlMode::GetConfig();
+-				if (was.idx == 0) c.showInv = !c.showInv; else c.showRunLock = !c.showRunLock;
++				if (was.idx == 0) c.showInv = !c.showInv;
++				else if (was.idx == 1) c.showRunLock = !c.showRunLock;
++				else if (was.idx == 5) c.joyFloat = !c.joyFloat;
++				else if (was.idx == 7) c.aimDrag = !c.aimDrag;
++				else if (was.idx == 8) c.showSlots = !c.showSlots;
+ 				ControlMode::SetConfig(c, true);
+ 				break;
+ 			}

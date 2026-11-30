@@ -82,7 +82,8 @@ namespace CtlLogic
 		bool  showInv   = false;           // mostra o botao INVENTARIO (abaixo do minimapa); padrao ESCONDIDO (liga em Menu jogador > Configuracoes)
 		bool  showRunLock = false;         // mostra o botao CORRIDA-LOCK (liga/desliga correr reto); padrao ESCONDIDO (idem)
 		bool  showSlots = true;            // mostra a barra de SLOTS RAPIDOS (embaixo)
-		bool  aimDrag  = true;             // Ataque tambem arrasta a mira (estilo Free Fire); desligado = Ataque so atira
+		bool  aimDrag  = false;            // Ataque tambem arrasta a mira (estilo Free Fire); desligado = Ataque so atira. SEMPRE comeca DESATIVADA (ver controlmode.cpp)
+		bool  joyFloat = false;            // analogico a pe: false = FIXO (base na tela, o de antes) | true = FLUTUANTE (nasce onde toca no lado esquerdo, como o analogico do carro)
 		float aimSens  = 1.0f;             // 0.3 .. 3.0 (sensibilidade do arrasto da mira)
 		float aimSmooth = 0.0f;            // 0 .. 0.85 (suavizacao; 0 = desligada)
 		CtlVec   btnPos[B_COUNT] = {     // padrao = HUD atual do jogo (medido no print 1600x720 do HUD final, 8/nov)
@@ -157,6 +158,7 @@ namespace CtlLogic
 		float  knobR = 0;         // raio do botao central
 		float  maxDistPx = 0;     // curso maximo do centro (px)
 		float  zoneR = 0;         // area de toque que "pega" o joystick
+		CtlRect floatZone{};      // joystick FLUTUANTE: o "quadrado" (lado esquerdo da tela) onde o toque cria o analogico
 		CtlCircle btn[B_COUNT]{};
 	};
 
@@ -173,6 +175,8 @@ namespace CtlLogic
 		L.knobR     = baseR * 0.42f;
 		L.maxDistPx = baseR * c.maxDist;
 		L.zoneR     = baseR * 1.55f;
+		// quadrado do analogico flutuante: metade esquerda, abaixo dos icones do topo (Inventario/Perfil/Tarefas ~ y 0.24..0.32); botoes ganham do analogico
+		L.floatZone = CtlRect{ ox, std::max(sh * 0.36f, oy), sw * 0.50f, sh - oy };
 		const float rb = sh * 0.058f * c.btnScale;
 		for (int i = 0; i < B_COUNT; i++)
 			L.btn[i] = CtlCircle{ ox + c.btnPos[i].x * sw * kx, oy + c.btnPos[i].y * sh * ky, rb * c.ctlScale[i] * (i == B_ATTACK ? 1.45f : 1.0f) };
@@ -374,7 +378,7 @@ namespace CtlLogic
 
 		void Reset()
 		{
-			stickFinger = -1; kx = ky = 0; dragFinger = -1; dragWhat = -1;
+			stickFinger = -1; stickFloat = false; kx = ky = 0; dragFinger = -1; dragWhat = -1;
 			for (auto& f : btnFinger) f = -1;
 			pendingPressed = pendingReleased = 0;
 		}
@@ -425,8 +429,11 @@ namespace CtlLogic
 			float dx = kx, dy = ky;
 			const float len = std::sqrt(dx * dx + dy * dy);
 			if (len > lay.maxDistPx && len > 0) { dx *= lay.maxDistPx / len; dy *= lay.maxDistPx / len; }
-			return CtlVec{ lay.base.cx + dx, lay.base.cy + dy };
+			return CtlVec{ ancX + dx, ancY + dy };       // ancX/ancY = centro da base (fixo) ou ponto onde o dedo tocou (flutuante)
 		}
+		// FLUTUANTE: ponto onde o analogico nasceu (so vale com o dedo no analogico)
+		CtlVec Anchor() const { return CtlVec{ ancX, ancY }; }
+		bool StickFloating() const { return stickFinger >= 0 && stickFloat; }
 		bool StickDown() const { return stickFinger >= 0; }
 		bool BtnDown(int b) const { return b >= 0 && b < B_COUNT && btnFinger[b] >= 0; }
 		int  StickFinger() const { return stickFinger; }
@@ -435,7 +442,9 @@ namespace CtlLogic
 	private:
 		float sw = 1920, sh = 1080;
 		int   stickFinger = -1;
-		float kx = 0, ky = 0;                       // deslocamento do dedo em relacao a base
+		float kx = 0, ky = 0;                       // deslocamento do dedo em relacao a base (ou a ancora, no flutuante)
+		float ancX = 0, ancY = 0;                   // origem do analogico em uso: centro da base (fixo) ou o ponto do toque (flutuante)
+		bool  stickFloat = false;                   // o analogico em uso nasceu flutuante
 		int   btnFinger[B_COUNT];
 		uint32_t pendingPressed = 0, pendingReleased = 0;
 		int   dragFinger = -1, dragWhat = -1;       // modo edicao: -2 joystick, 0..B_COUNT-1 botao
@@ -456,8 +465,16 @@ namespace CtlLogic
 			// 2) joystick
 			if (stickFinger < 0)
 			{
-				const float dx = x - lay.base.cx, dy = y - lay.base.cy;
-				if (dx * dx + dy * dy <= lay.zoneR * lay.zoneR) { stickFinger = num; kx = dx; ky = dy; return true; }
+				if (cfg.joyFloat)
+				{
+					// FLUTUANTE (como o analogico do carro): o toque dentro do quadrado do lado esquerdo cria o analogico ali mesmo
+					if (CtlIn(lay.floatZone, x, y)) { stickFinger = num; stickFloat = true; ancX = x; ancY = y; kx = ky = 0; return true; }
+				}
+				else
+				{
+					const float dx = x - lay.base.cx, dy = y - lay.base.cy;
+					if (dx * dx + dy * dy <= lay.zoneR * lay.zoneR) { stickFinger = num; stickFloat = false; ancX = lay.base.cx; ancY = lay.base.cy; kx = dx; ky = dy; return true; }
+				}
 			}
 			return false;
 		}
@@ -469,12 +486,12 @@ namespace CtlLogic
 		}
 		bool Move(int num, float x, float y)
 		{
-			if (stickFinger == num) { kx = x - lay.base.cx; ky = y - lay.base.cy; return true; }
+			if (stickFinger == num) { kx = x - ancX; ky = y - ancY; return true; }
 			return OwnsFinger(num);      // dedo de botao: segue dono, mesmo fora do circulo
 		}
 		bool Pop(int num)
 		{
-			if (stickFinger == num) { stickFinger = -1; kx = ky = 0; return true; }       // volta ao centro
+			if (stickFinger == num) { stickFinger = -1; stickFloat = false; kx = ky = 0; return true; }       // volta ao centro
 			for (int i = 0; i < B_COUNT; i++)
 				if (btnFinger[i] == num) { btnFinger[i] = -1; pendingReleased |= (1u << i); return true; }
 			return false;

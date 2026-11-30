@@ -5,6 +5,8 @@
 #include "../PanelAlpha.h"          // transparencia compartilhada (Menu jogador + Gerenciador de grupo)
 #include "../UiPrefs.h"             // minimapa ligado/desligado
 #include "controlmode.h"            // botoes Inventario / Corrida-lock (ModernConfig)
+#include "../gui.h"                 // (Widget, necessario ao maximomenu.h)
+#include "maximomenu.h"             // Subir automaticamente (opcao nativa)
 #include "avatarpicker.h"           // foto + moldura + fundo da linha (pagina Personalizar)
 #include "rankpodium.h"              // podio dos 3 primeiros do ranking
 #include "../../game/BrasaoTexDb.h"      // brasao da organizacao (Inicio)
@@ -27,7 +29,7 @@ namespace
 {
 	struct RankRow { uint32_t pos = 0; std::string name; uint32_t val = 0; bool online = false; };
 	struct PodInfo { bool ok = false; uint32_t acc = 0; uint8_t border = 0, style = 0; };
-	struct RankState { bool have = false, loading = false; std::vector<RankRow> rows; uint32_t mePos = 0, meVal = 0; int64_t t = 0, reqT = 0; int64_t nextAt = 0; PodInfo pod[3]; };   // nextAt: instante (ms) em que o servidor atualiza o ranking (0 = servidor antigo)
+	struct RankState { bool have = false, loading = false; std::vector<RankRow> rows; uint32_t mePos = 0, meVal = 0; int64_t t = 0, reqT = 0; PodInfo pod[3]; };
 	struct RuleLine { int style = 0; std::string text; };
 	struct WLine { int style = 0; float y = 0.0f, h = 0.0f; std::string text; bool first = true; };
 	struct RuleState { bool have = false, loading = false; int64_t reqT = 0; std::vector<RuleLine> lines; float layU = 0.0f, layW = 0.0f, total = 0.0f; std::vector<WLine> wl; };
@@ -58,20 +60,20 @@ namespace
 	int        g_ruleTab = 0;
 	std::map<int, RankState> g_rank;               // por id de categoria
 	std::map<int, RuleState> g_rules;              // por aba
-	float      g_rankScroll = 0.0f, g_ruleScroll = 0.0f, g_tabsScroll = 0.0f;
+	float      g_rankScroll = 0.0f, g_ruleScroll = 0.0f, g_tabsScroll = 0.0f, g_cfgScroll = 0.0f;   // g_cfgScroll = lista de interruptores da pagina Configuracoes
 
 	// ---- toque ----
 	enum { K_NONE = 0, K_CLOSE, K_NAV, K_RTAB, K_UTAB, K_BAN_G, K_BAN_V, K_TSLD, K_TMIN, K_TPLUS, K_TOG, K_AVP };
 	struct Target { int kind = K_NONE; int idx = 0; };
 	struct HitR { float x0, y0, x1, y1; Target t; };
 	std::vector<HitR> g_hits;
-	float g_rankR[4] = {0, 0, 0, 0}, g_ruleR[4] = {0, 0, 0, 0}, g_tabsR[4] = {0, 0, 0, 0}, g_sldR[4] = {0, 0, 0, 0};   // g_sldR = trilho do controle de transparencia
+	float g_rankR[4] = {0, 0, 0, 0}, g_ruleR[4] = {0, 0, 0, 0}, g_tabsR[4] = {0, 0, 0, 0}, g_cfgR[4] = {0, 0, 0, 0}, g_sldR[4] = {0, 0, 0, 0};   // g_sldR = trilho do controle de transparencia
 	int    g_finger = -1;
 	Target g_down;
 	float  g_sx = 0, g_sy = 0, g_lx = 0, g_ly = 0;
 	float  g_avp[3] = {0, 0, 0};                   // pagina Personalizar: origem x,y e largura (px) do seletor (avatarpicker.h), para o HitTest do toque
 	bool   g_moved = false;
-	int    g_area = 0;                             // 1 = tabela do ranking | 2 = texto das regras | 3 = fileira de abas das regras
+	int    g_area = 0;                             // 1 = tabela do ranking | 2 = texto das regras | 3 = fileira de abas das regras | 4 = interruptores das Configuracoes
 
 	int64_t NowMs()
 	{
@@ -222,7 +224,6 @@ bool PerfilPanel::OnRank(RakNet::BitStream& bs)
 		d.pod[k].ok = true; d.pod[k].acc = acc; d.pod[k].border = bd; d.pod[k].style = st;
 	}
 	d.have = true; d.t = NowMs();
-	{ uint16_t left = 0; if (bs.Read(left)) d.nextAt = d.t + (int64_t)std::max<int>(left, 5) * 1000 + 1500; }      // (fim do pacote, opcional) segundos ate a proxima atualizacao
 	std::lock_guard<std::mutex> l(g_mtx);
 	if (seq == 0 || seq != g_netInfo.seq) return true;                       // resposta de uma tela que ja foi trocada: ignora (nao e erro)
 	g_netRanks.push_back({(int)seq, (int)cat, std::move(d)});
@@ -269,7 +270,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		if (g_infoVer != g_seen)
 		{
 			g_i = g_netInfo; g_seen = g_infoVer; g_finger = -1; g_down = Target(); g_moved = false; g_area = 0;
-			g_t0 = now; g_page = 0; g_rankCat = 0; g_ruleTab = 0; g_rankScroll = g_ruleScroll = g_tabsScroll = 0.0f;
+			g_t0 = now; g_page = 0; g_rankCat = 0; g_ruleTab = 0; g_rankScroll = g_ruleScroll = g_tabsScroll = g_cfgScroll = 0.0f;
 			g_rank.clear(); g_rules.clear();
 		}
 		for (NetRank& n : g_netRanks) if (n.seq == g_i.seq) { RankState& s = g_rank[n.cat]; const int64_t rq = s.reqT; s = std::move(n.d); s.reqT = rq; s.loading = false; }
@@ -383,7 +384,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		txt(x0 + ((x1 - x0) - txtW(label, fs)) * 0.5f, y0 + ((y1 - y0) - txtH(label, fs)) * 0.5f, on ? A(24, 50, 74, 255) : A(226, 238, 255, 255), label, fs, true);
 	};
 
-	g_rankR[0] = g_rankR[1] = g_rankR[2] = g_rankR[3] = 0; g_ruleR[0] = g_ruleR[1] = g_ruleR[2] = g_ruleR[3] = 0; g_tabsR[0] = g_tabsR[1] = g_tabsR[2] = g_tabsR[3] = 0; g_sldR[0] = g_sldR[1] = g_sldR[2] = g_sldR[3] = 0;
+	g_rankR[0] = g_rankR[1] = g_rankR[2] = g_rankR[3] = 0; g_ruleR[0] = g_ruleR[1] = g_ruleR[2] = g_ruleR[3] = 0; g_tabsR[0] = g_tabsR[1] = g_tabsR[2] = g_tabsR[3] = 0; g_cfgR[0] = g_cfgR[1] = g_cfgR[2] = g_cfgR[3] = 0; g_sldR[0] = g_sldR[1] = g_sldR[2] = g_sldR[3] = 0;
 	int wantRank = -1, wantRule = -1;
 
 	if (g_page == 0)
@@ -518,20 +519,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		const float CW = 668.0f, X1 = CX0 + CW;
 		NavIcon(r, 2, V(CX0 + 14.0f, 134.0f).x, V(CX0 + 14.0f, 134.0f).y, 1.9f * u, A(226, 238, 255, 235));
 		txt(CX0 + 40.0f, 120.0f, A(240, 246, 255, 255), "Ranking de jogadores", 19.0f, true);
-		{
-			std::string up = "Atualizado a cada 10 minutos";
-			if (!g_i.cats.empty())
-			{
-				auto it = g_rank.find(g_i.cats[(size_t)std::clamp(g_rankCat, 0, (int)g_i.cats.size() - 1)]);
-				if (it != g_rank.end() && it->second.have && it->second.nextAt > 0)
-				{
-					const int64_t ms = std::max<int64_t>(0, it->second.nextAt - 1500 - now);
-					const int sec = (int)(ms / 1000), m = sec / 60, sc = sec % 60;
-					char b[48]; std::snprintf(b, sizeof(b), "Atualiza em %d:%02d", m, sc); up = b;
-				}
-			}
-			txt(X1 - txtW(up, 11.5f), 126.0f, A(206, 222, 248, 235), up, 11.5f, true);
-		}
+		{ const std::string up = "Atualizado a cada 10 minutos"; txt(X1 - txtW(up, 11.5f), 126.0f, A(206, 222, 248, 235), up, 11.5f, true); }
 		// abas das categorias
 		{
 			float x = CX0;
@@ -611,7 +599,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		}
 		else
 		{
-			if (rs->nextAt > 0 ? now >= rs->nextAt : now - rs->t > 600000) wantRank = catId;     // chegou a hora da atualizacao do servidor (ou dado velho >10 min): pede de novo sem apagar o que ja esta na tela
+			if (now - rs->t > 600000) wantRank = catId;                      // dado velho (>10 min): pede de novo sem apagar o que ja esta na tela
 			const float RH = showPod ? 30.0f : 34.0f;
 			const int k0 = showPod ? std::min(3, (int)rs->rows.size()) : 0;     // com podio: a tabela comeca no 4o lugar
 			float y = TY0 + 34.0f;
@@ -710,25 +698,38 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		addHit(X1 - 62.0f, TY - 14.0f, X1 - 22.0f, TY + 14.0f, K_TPLUS, 0);
 		txt(CX0 + 22.0f, 304.0f, A(150, 176, 214, 190), "30% = bem transparente   |   100% = fundo sólido   (salvo automaticamente)", 8.6f);
 
-		// ---- interruptores: botoes escondidos por padrao + minimapa ----
+		// ---- interruptores: botoes escondidos por padrao + minimapa + controles (lista com rolagem) ----
 		{
 			const CtlLogic::ModernConfig mc = ControlMode::GetConfig();
 			struct Tg { const char* name; const char* sub; bool on; };
-			const Tg tg[5] = {
+			constexpr int NTG = 9;
+			const Tg tg[NTG] = {
 				{ "Botão Inventário", "Botão da mochila na tela (controles modernos). Padrão: desativado.", mc.showInv },
 				{ "Botão Corrida (lock)", "Botão que liga/desliga correr reto sozinho (controles modernos). Padrão: desativado.", mc.showRunLock },
 				{ "Minimapa", "Minimapa e nome do local na tela, a pé e de carro. Padrão: ativado.", UiPrefs::MapOn() },
 				{ "Tarja do local", "Nome do local (cidade | zona) e bússola na tela. Padrão: ativada.", UiPrefs::LocOn() },
 				{ "Tarja de ID e horário", "ID da conta, hora e data no topo direito. Padrão: ativada.", UiPrefs::IdOn() },
+				{ "Analógico flutuante (a pé)", "ON: analógico nasce onde você toca, como no carro. OFF: fixo (o atual).", mc.joyFloat },
+				{ "Subir automaticamente", "Sobe em obstáculos sozinho. Sempre começa desligado.", MaximoMenu::AutoClimbOn() },
+				{ "Mira arrastável (Ataque)", "Arrastar o botão Ataque move a mira. Sempre começa desativada.", mc.aimDrag },
+				{ "Slots rápidos", "Barra de slots rápidos na tela (controles modernos). Padrão: ativado.", mc.showSlots },
 			};
-			const float cy0 = 346.0f, cy1 = cy0 + 16.0f + 5 * 50.0f;
+			constexpr float RH = 50.0f;
+			const float cy0 = 346.0f, cy1 = 634.0f;
 			card(CX0, cy0, X1, cy1);
-			for (int k = 0; k < 5; k++)
+			const float VY0 = cy0 + 6.0f, VY1 = cy1 - 6.0f;
+			const float content = 12.0f + (float)NTG * RH, view = VY1 - VY0, maxS = std::max(0.0f, content - view);
+			g_cfgScroll = std::clamp(g_cfgScroll, 0.0f, maxS);
+			const ImVec2 c0 = V(CX0 + 2.0f, VY0), c1 = V(X1 - 2.0f, VY1);
+			g_cfgR[0] = c0.x; g_cfgR[1] = c0.y; g_cfgR[2] = c1.x; g_cfgR[3] = c1.y;
+			r->pushClipRect(c0, c1, false);
+			for (int k = 0; k < NTG; k++)
 			{
-				const float ry = cy0 + 12.0f + (float)k * 50.0f;
+				const float ry = cy0 + 12.0f + (float)k * RH - g_cfgScroll;
+				if (ry + RH < VY0 || ry > VY1) continue;
 				txt(CX0 + 22.0f, ry + 2.0f, A(240, 246, 255, 255), tg[k].name, 13.0f, true);
 				txt(CX0 + 22.0f, ry + 23.0f, A(176, 198, 230, 200), fit(tg[k].sub, 8.8f, CW - 44.0f - 90.0f), 8.8f);
-				const float sw0 = X1 - 22.0f - 52.0f, sw1 = X1 - 22.0f, sy0 = ry + 6.0f, sy1 = sy0 + 26.0f;
+				const float sw0 = X1 - 22.0f - 52.0f - (maxS > 0.0f ? 6.0f : 0.0f), sw1 = sw0 + 52.0f, sy0 = ry + 6.0f, sy1 = sy0 + 26.0f;
 				const bool down = g_down.kind == K_TOG && g_down.idx == k;
 				const ImColor trk = tg[k].on ? A(98, 232, 250, 255) : A(88, 108, 142, down ? 230 : 190);
 				r->drawRoundedRect(V(sw0, sy0), V(sw1, sy1), trk, 13.0f * u, true);
@@ -736,7 +737,15 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 				r->drawRoundedRect(V(kx - 10.0f, sy0 + 3.0f), V(kx + 10.0f, sy1 - 3.0f), A(246, 252, 255, 255), 10.0f * u, true);
 				const std::string st = tg[k].on ? "ON" : "OFF";
 				txt(tg[k].on ? sw0 + 9.0f : sw1 - 9.0f - txtW(st, 8.4f), sy0 + (26.0f - txtH(st, 8.4f)) * 0.5f, tg[k].on ? A(24, 50, 74, 255) : A(214, 226, 246, 255), st, 8.4f, true);
-				addHit(CX0 + 6.0f, ry - 4.0f, X1 - 6.0f, ry + 44.0f, K_TOG, k);
+				const float hy0 = std::max(ry - 4.0f, VY0), hy1 = std::min(ry + 44.0f, VY1);
+				if (hy1 > hy0 + 6.0f) addHit(CX0 + 6.0f, hy0, X1 - 14.0f, hy1, K_TOG, k);
+			}
+			r->popClipRect();
+			if (maxS > 0.0f)
+			{
+				const float tl = std::max(26.0f, view * view / content), ty = VY0 + (view - tl) * (g_cfgScroll / maxS);
+				r->drawRoundedRect(V(X1 - 9.0f, VY0), V(X1 - 6.0f, VY1), A(120, 150, 196, 40), 1.5f * u, true);
+				r->drawRoundedRect(V(X1 - 9.0f, ty), V(X1 - 6.0f, ty + tl), A(178, 232, 254, 235), 1.5f * u, true);
 			}
 		}
 	}
@@ -862,7 +871,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 		{
 			g_finger = e.num; g_sx = g_lx = e.x; g_sy = g_ly = e.y; g_moved = false;
 			g_down = hitAt(e.x, e.y);
-			g_area = inR(g_rankR, e.x, e.y) ? 1 : (inR(g_ruleR, e.x, e.y) ? 2 : (inR(g_tabsR, e.x, e.y) ? 3 : 0));
+			g_area = inR(g_rankR, e.x, e.y) ? 1 : (inR(g_ruleR, e.x, e.y) ? 2 : (inR(g_tabsR, e.x, e.y) ? 3 : (inR(g_cfgR, e.x, e.y) ? 4 : 0)));
 			if (g_down.kind == K_TSLD) setAlphaFromX(e.x);                          // tocar no trilho ja ajusta
 		}
 		else if (e.num == g_finger && e.type == 3 && g_down.kind == K_TSLD)
@@ -875,6 +884,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 			if (g_moved && g_area == 1) g_rankScroll -= (e.y - g_ly) / u;
 			if (g_moved && g_area == 2) g_ruleScroll -= (e.y - g_ly) / u;
 			if (g_moved && g_area == 3) g_tabsScroll -= (e.x - g_lx) / u;
+			if (g_moved && g_area == 4) g_cfgScroll -= (e.y - g_ly) / u;
 			g_lx = e.x; g_ly = e.y;
 			if (!g_moved && g_down.kind != K_NONE) { const Target t = hitAt(e.x, e.y); if (t.kind != g_down.kind || t.idx != g_down.idx) g_down = Target(); }
 		}
@@ -896,7 +906,7 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 				if (was.idx < 0 || was.idx >= (int)(sizeof(kNav) / sizeof(kNav[0]))) break;
 				const NavDef& nv = kNav[was.idx];
 				if (nv.soon) { ShopPanel::LocalToast(2, "Em breve."); break; }
-				if (g_page != nv.page) { g_page = nv.page; g_rankScroll = 0.0f; g_ruleScroll = 0.0f; }
+				if (g_page != nv.page) { g_page = nv.page; g_rankScroll = 0.0f; g_ruleScroll = 0.0f; g_cfgScroll = 0.0f; }
 				break;
 			}
 			case K_TOG:
@@ -904,8 +914,13 @@ void PerfilPanel::Draw(ImGuiRenderer* r, float scrW, float scrH, const std::vect
 				if (was.idx == 2) { UiPrefs::SetMapOn(!UiPrefs::MapOn()); UiPrefs::Save(); break; }
 				if (was.idx == 3) { UiPrefs::SetLocOn(!UiPrefs::LocOn()); UiPrefs::Save(); break; }
 				if (was.idx == 4) { UiPrefs::SetIdOn(!UiPrefs::IdOn()); UiPrefs::Save(); break; }
+				if (was.idx == 6) { MaximoMenu::SetAutoClimb(!MaximoMenu::AutoClimbOn()); break; }   // opcao nativa; grava com o menu (g_dirty)
 				CtlLogic::ModernConfig c = ControlMode::GetConfig();
-				if (was.idx == 0) c.showInv = !c.showInv; else c.showRunLock = !c.showRunLock;
+				if (was.idx == 0) c.showInv = !c.showInv;
+				else if (was.idx == 1) c.showRunLock = !c.showRunLock;
+				else if (was.idx == 5) c.joyFloat = !c.joyFloat;
+				else if (was.idx == 7) c.aimDrag = !c.aimDrag;
+				else if (was.idx == 8) c.showSlots = !c.showSlots;
 				ControlMode::SetConfig(c, true);
 				break;
 			}
